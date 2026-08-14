@@ -112,8 +112,19 @@ FIELD_SPECS: dict[str, FieldSpec] = {
         ),
     ),
     "depreciation_and_amortization": FieldSpec(
-        ("us-gaap:DepreciationDepletionAndAmortization",),
-        note="这是合并 D&A fact，并未分别提供 depreciation 和 amortization。",
+        (
+            "us-gaap:DepreciationDepletionAndAmortization",
+            "us-gaap:Depreciation",
+            "us-gaap:DepreciationAndAmortization",
+            "us-gaap:AmortizationOfIntangibleAssets",
+            "us-gaap:SegmentReportingInformationDepreciationDepletionAndAmortizationExpense",
+        ),
+        validation_status="direct_validated",
+        note=(
+            "仅 DepreciationDepletionAndAmortization 是经过 Cash Flow Statement reconciliation 的"
+            "consolidated D&A；Amortization 是 component，segment fact 不作为 consolidated mapping。"
+            "详见 CL_DA_RECONCILIATION.md。"
+        ),
     ),
     "dividends_paid": FieldSpec(("us-gaap:PaymentsOfOrdinaryDividends",)),
     "share_repurchases": FieldSpec(

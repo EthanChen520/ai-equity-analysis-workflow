@@ -66,3 +66,16 @@
 - **最终 canonical treatment：** `unresolved`；按 Q2 = H1 YTD - Q1、Q3 = 9M YTD - H1 YTD、Q4 = FY - 9M YTD 的确定性规则处理，前提是 context 验证通过。
 - **如果处理错误的潜在影响：** 季度 CFO、FCF、margin 与异常检测产生数量级错误。
 - **面试价值：** 展示对 XBRL duration facts 和 silent data error 的理解。
+
+## Case 6 — D&A 合计 tag 与其他 non-cash items 的边界
+
+- **Case 名称：** CL `depreciation_and_amortization` direct mapping
+- **业务概念：** EBITDA 与 FCFF D&A add-back
+- **公司 / 财年：** Colgate-Palmolive；2021–2025
+- **原始报表科目：** Consolidated Statements of Cash Flows 的 Depreciation and amortization
+- **XBRL tag：** `us-gaap:DepreciationDepletionAndAmortization`；组成核验使用 `us-gaap:AmortizationOfIntangibleAssets`
+- **发现的问题：** Taxonomy tag 名包含 Depletion，但公司报表正式科目是 Depreciation and amortization；同时 impairment、Stock-based compensation 和 restructuring 也属于 non-cash adjustments，却不能因此并入 D&A。
+- **核验过程：** Company Facts 合计值 556、545、567、605、630 与五年 Cash Flow Statement 逐年一致；Amortization component 89、80、72、75、78 与 Intangible Assets footnote 一致；其他 non-cash items 均在 Cash Flow Statement 单列。
+- **最终 canonical treatment：** `us-gaap:DepreciationDepletionAndAmortization` → `depreciation_and_amortization`，`mapping_method = direct_validated`。不加入 impairment、SBC 或 restructuring。
+- **如果处理错误的潜在影响：** 高估 EBITDA 和 FCFF add-back，并扭曲 Net Debt / EBITDA、EV / EBITDA 与 DCF。
+- **面试价值：** 展示以报表位置和 reconciliation 判断 economic meaning，而不是机械解读 tag 名或汇总所有 non-cash items。

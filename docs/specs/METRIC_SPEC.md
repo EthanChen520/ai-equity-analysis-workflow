@@ -38,7 +38,9 @@ Interest Coverage 不使用简单 net interest line。gross interest expense、i
 
 EBITDA = Operating Income + D&A
 
-如果 D&A 不可靠或缺失，EBITDA-based metrics 保持 unavailable，不使用 AI 估算。
+其中 D&A 必须使用已验证的 canonical `depreciation_and_amortization`。Impairment、Stock-based compensation、restructuring 和其他独立 non-cash items 不得加入 D&A。CL 2021–2025 使用 `us-gaap:DepreciationDepletionAndAmortization` 的 Cash Flow Statement 合计行，mapping 为 `direct_validated`。
+
+如果 D&A 不可靠或缺失，EBITDA-based metrics 与 FCFF D&A add-back 保持 unavailable，不使用 AI 估算。
 
 ### Efficiency
 15. Asset Turnover = Revenue / Average Total Assets

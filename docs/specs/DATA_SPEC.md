@@ -80,6 +80,17 @@ Canonical mapping 统一的是**经济含义**，不是报表科目名称。不�
 - dividends_paid
 - share_repurchases
 
+### CL 2021–2025 validated D&A mapping
+
+- `depreciation_and_amortization` 表示用于 `EBITDA = Operating Income + D&A` 和 FCFF add-back 的 period D&A expense。
+- CL 使用 `us-gaap:DepreciationDepletionAndAmortization` 标记 Consolidated Statements of Cash Flows 的 `Depreciation and amortization` 合计行。
+- 2021–2025 Company Facts 与正式 Cash Flow Statement 逐年差异为 0，`mapping_method = direct_validated`。
+- `us-gaap:AmortizationOfIntangibleAssets` 仅是 Amortization component；可用于 footnote reconciliation，不能单独代替完整 D&A。
+- Impairment、Stock-based compensation、restructuring 和其他 non-cash items 不属于该 canonical field，不得加入 D&A。
+- 若其他公司只能取得独立 Depreciation 与 Amortization，只有两个组成项均具有 data lineage 且完成 reconciliation 时，才允许 `derived_validated`；缺失时保持 `unresolved`。
+
+证据见 `docs/validation/CL_DA_RECONCILIATION.md`。
+
 ### Market
 - raw_close
 - adjusted_close
