@@ -1,7 +1,7 @@
 # Project Status
 
 ## 当前阶段
-需求与架构定义已基本完成；仓库 information architecture、CL SEC Company Facts 可得性验证，以及 2021–2025 CapEx、Debt 与 D&A reconciliation 已完成。下一阶段仍是最小 data-ingestion prototype，本次任务未开始该功能开发。
+需求与架构定义已基本完成；仓库 information architecture、CL SEC Company Facts 可得性验证，以及 2021–2025 CapEx、Debt、D&A 与 Interest reconciliation 已完成。下一阶段仍是最小 data-ingestion prototype，本次任务未开始该功能开发。
 
 ## 已确认
 - 项目目标、V1 范围与首家公司 Colgate-Palmolive (CL)
@@ -21,6 +21,8 @@
 - CL Debt 使用 mutually exclusive year-aware components；Finance Lease 已 embedded 且只计入一次，Operating Lease V1 排除
 - CL 2021–2025 `depreciation_and_amortization` 使用 Cash Flow Statement 的 `us-gaap:DepreciationDepletionAndAmortization`，标记为 `direct_validated`
 - Impairment、Stock-based compensation 和 restructuring 与 D&A 分列，不进入 EBITDA 或 FCFF D&A add-back
+- CL 2021–2025 Interest economic concepts 已完成 reconciliation；`interest_expense_for_coverage = interest_expense_gross` 为 CL-specific validated treatment
+- CL 2022–2023 `InterestExpenseDebt` 是 Interest incurred，`InterestExpenseNonoperating` 是扣除 Capitalized Interest 后的 gross expense，重叠 tags 不拼接
 
 ## 下一任务
 1. 构建最小 data-ingestion prototype。
@@ -28,7 +30,7 @@
 3. 逐项关闭仍为 `candidate` 或 `unresolved` 的 canonical mapping。
 
 ## 待验证问题
-- `interest_expense` 不同 economic concepts 与跨年 tag 切换
+- Interest universal mapping；CL-specific treatment 已验证，但其他公司的 presentation、Capitalized Interest 与 filing-specific concepts 仍需逐家核验
 - Finance Lease current/noncurrent split 未单独披露，保持 `unavailable`
 - quarterly duration-context parsing 的真实 CL 季度案例
 - Operating Lease-heavy 行业未来的 lease-adjusted valuation

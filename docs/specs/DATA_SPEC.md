@@ -129,6 +129,19 @@ CL 的 `long_term_debt_including_current` 已包含 Finance Lease，因此：
 
 Interest Coverage 不使用简单的 net interest line。系统必须保留并区分 gross interest expense、interest income、capitalized interest、Finance Lease interest 和 filing 中实际使用的其他 interest economic concepts。具体 numerator 和 denominator 在计算前必须具有已验证的定义和 data lineage。
 
+### CL 2021–2025 validated Interest mapping
+
+- 用于 Income Statement 展示的 raw `interest_expense` 必须同时保留 `reported_line_basis`：2021–2023 是 net reported line 175、153、232；2024–2025 是 gross expense line 292、267。该 presentation-aware field 不直接用于跨年 Interest Coverage。
+- `interest_incurred`：2021–2023 使用 `us-gaap:InterestExpenseDebt`；表示资本化前当期发生的 borrowing interest。2024–2025 未单独披露，保持 `unavailable`。
+- `interest_capitalized`：2021–2023 使用 `us-gaap:InterestCostsCapitalizedAdjustment`；2024–2025 保持 `unavailable`。
+- `interest_expense_gross`：表示计入当期损益、未与 Interest income 抵销的 financing Interest expense。2021 使用 `interest_incurred - interest_capitalized`，为 `derived_validated`；2022–2025 使用 `us-gaap:InterestExpenseNonoperating`，为 `direct_validated`。
+- `interest_income`：2021 使用 `us-gaap:InterestIncomeOther`；2022–2025 使用 `us-gaap:InvestmentIncomeInterest`，均单独保存。
+- `interest_expense_net_reported`：2021–2023 为 Income Statement 的 `Interest (income) expense, net`，使用 company extension `cl:InterestExpenseNet`；2024–2025 改为 expense 与 income 分列，因此 net reported field 保持 `unavailable`，不得把计算值冒充 reported value。
+- 2021 使用 2023 10-K 的重分类比较列：Interest incurred 120、Capitalized Interest 3、Interest income 17、early-extinguishment loss 75，reconcile 到 reported net 175。不得使用原 2021 10-K 的 Interest incurred 195 作为可比 financing interest，因为其中包含后来单列的 75 debt-extinguishment loss。
+- tax interest、pension interest cost 与 early-extinguishment loss 不属于 financing Interest expense；Finance Lease interest 未单独披露，保持 `unavailable`，不得估算或另行叠加。
+
+CL-specific `interest_expense_for_coverage = interest_expense_gross`。该规则对 CL 2021–2025 已验证，但 universal mapping 仍为 `unresolved`。证据见 `docs/validation/CL_INTEREST_RECONCILIATION.md`。
+
 ## Evidence pool
 
 优先级为 10-K、10-Q、8-K、filing exhibits（尤其是 earnings releases）。重点证据区域包括 MD&A、Results of Operations、Risk Factors、segment discussion、guidance、restructuring、acquisitions / divestitures、impairments、financing events 和 management changes。

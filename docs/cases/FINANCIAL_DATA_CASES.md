@@ -2,18 +2,18 @@
 
 本案例库记录项目中真实出现的财务数据核验与口径问题。仅记录已观察到的事实；尚未完成核验的结论保持 `unresolved`。
 
-## Case 1 — `interest_expense` tag 切换与经济口径冲突
+## Case 1 — `interest_expense` overlapping tags 与经济口径 reconciliation
 
-- **Case 名称：** CL `interest_expense` 跨年 tag transition
+- **Case 名称：** CL Interest incurred、Capitalized Interest 与 reported Interest line
 - **业务概念：** Interest expense / Interest Coverage denominator
 - **公司 / 财年：** Colgate-Palmolive；2021–2025
-- **原始报表科目：** 尚未逐年完成报表科目 reconciliation
-- **XBRL tag：** `us-gaap:InterestExpenseDebt`、`us-gaap:InterestExpenseNonoperating`
-- **发现的问题：** 前者覆盖 2021–2023，后者覆盖 2022–2025；重叠年度数值不同（2022：172 vs 167；2023：299 vs 287，单位 USD million）。
-- **核验过程：** 检查 SEC Company Facts 的 10-K/FY duration facts，并比较重叠年度值。
-- **最终 canonical treatment：** `unresolved`；两个 economic concepts 分别保留，不自动拼接。Interest Coverage 暂不使用简单 net interest line。
-- **如果处理错误的潜在影响：** 扭曲 Interest Coverage、cost of debt 与趋势判断。
-- **面试价值：** 展示 tag 连续性不等于经济口径连续性，以及对静默拼接风险的控制。
+- **原始报表科目：** `Interest (income) expense, net`、`Interest incurred`、`Interest capitalized`、`Interest income`、`Loss on early extinguishment of debt`；2024 起 Income Statement 改为 `Interest expense` 与 `Interest income` 分列。
+- **XBRL tag：** `us-gaap:InterestExpenseDebt`、`us-gaap:InterestCostsCapitalizedAdjustment`、`us-gaap:InterestExpenseNonoperating`、`us-gaap:InterestIncomeOther`、`us-gaap:InvestmentIncomeInterest`、`cl:InterestExpenseNet`。
+- **发现的问题：** 2022–2023 两个 expense-related tags 同时存在但不同：172 vs 167、299 vs 287。它们不是冲突副本；前者是 Interest incurred，后者是扣除 Capitalized Interest 后计入损益的 gross expense。2021 原始披露还把 75 的 early-extinguishment loss 包在 Interest incurred 中，后续比较列将其单列。
+- **核验过程：** 逐年核对 Company Facts、Consolidated Statements of Income、Supplemental Income Statement Information 与 Income Taxes note。2022 为 172 - 5 = 167，2023 为 299 - 12 = 287；2021 按最新比较列为 120 - 3 - 17 + 75 = reported net 175。
+- **最终 canonical treatment：** 各 economic concepts 分别保存，不拼接 overlapping tags。CL-specific `interest_expense_for_coverage = interest_expense_gross`：2021 用 `interest_incurred - interest_capitalized = 117`，2022–2025 用 direct validated gross expense 167、287、292、267；Interest income、tax interest、pension interest cost 与 early-extinguishment loss 不进入 denominator。
+- **如果处理错误的潜在影响：** 把 Interest income 净额化会机械高估 Interest Coverage；拼接重叠 tags 或混入 extinguishment / tax interest 会高估 financing cost，并扭曲 cost of debt 与趋势判断。
+- **面试价值：** 展示 XBRL tag 名称与经济含义不能画等号，必须用 statement/footnote reconciliation 解释重叠差异并建立 year-aware mapping。
 
 ## Case 2 — `current_shares_outstanding` 的日期与用途
 

@@ -34,10 +34,12 @@ FIELD_SPECS: dict[str, FieldSpec] = {
     "operating_income": FieldSpec(("us-gaap:OperatingIncomeLoss",)),
     "interest_expense": FieldSpec(
         ("us-gaap:InterestExpenseNonoperating", "us-gaap:InterestExpenseDebt"),
-        validation_status="unresolved",
+        validation_status="validated",
         note=(
-            "存在 tag 切换和口径不一致：两个 tag 在 2022–2023 年重叠，"
-            "但披露值不同，因此不得自动合并。"
+            "两个 tag 在 2022–2023 年重叠但不是同一 concept：InterestExpenseDebt 是"
+            " Interest incurred，InterestExpenseNonoperating 是扣除 Capitalized Interest 后的"
+            " gross Interest expense。CL-specific year-aware mapping 详见"
+            " CL_INTEREST_RECONCILIATION.md。"
         ),
     ),
     "pretax_income": FieldSpec((

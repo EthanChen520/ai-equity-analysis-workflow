@@ -12,7 +12,7 @@ Entity: COLGATE-PALMOLIVE COMPANY (CIK 21665)
 | `cost_of_revenue` | `us-gaap:CostOfRevenue`: 2021, 2022, 2023, 2024, 2025 | `candidate` | 候选 tag 合计覆盖五个财年。 |
 | `gross_profit` | `us-gaap:GrossProfit`: 2021, 2022, 2023, 2024, 2025 | `candidate` | 候选 tag 合计覆盖五个财年。 |
 | `operating_income` | `us-gaap:OperatingIncomeLoss`: 2021, 2022, 2023, 2024, 2025 | `candidate` | 候选 tag 合计覆盖五个财年。 |
-| `interest_expense` | `us-gaap:InterestExpenseNonoperating`: 2022, 2023, 2024, 2025<br>`us-gaap:InterestExpenseDebt`: 2021, 2022, 2023 | `unresolved` | 候选 tag 合计覆盖五个财年。 存在 tag 切换和口径不一致：两个 tag 在 2022–2023 年重叠，但披露值不同，因此不得自动合并。 |
+| `interest_expense` | `us-gaap:InterestExpenseNonoperating`: 2022, 2023, 2024, 2025<br>`us-gaap:InterestExpenseDebt`: 2021, 2022, 2023 | `validated` | 候选 tag 合计覆盖五个财年。 两个 tag 在 2022–2023 年重叠但不是同一 concept：InterestExpenseDebt 是 Interest incurred，InterestExpenseNonoperating 是扣除 Capitalized Interest 后的 gross Interest expense。CL-specific year-aware mapping 详见 CL_INTEREST_RECONCILIATION.md。 |
 | `pretax_income` | `us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest`: 2021, 2022, 2023, 2024, 2025<br>`us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments`: 无 | `candidate` | 候选 tag 合计覆盖五个财年。 |
 | `income_tax` | `us-gaap:IncomeTaxExpenseBenefit`: 2021, 2022, 2023, 2024, 2025 | `candidate` | 候选 tag 合计覆盖五个财年。 |
 | `net_income` | `us-gaap:NetIncomeLoss`: 2021, 2022, 2023, 2024, 2025 | `candidate` | 候选 tag 合计覆盖五个财年。 |

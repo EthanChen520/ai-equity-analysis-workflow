@@ -36,6 +36,8 @@ FCF = CFO - CapEx
 
 Interest Coverage 不使用简单 net interest line。gross interest expense、interest income、capitalized interest、Finance Lease interest 和其他 filing-specific concepts 必须分别保留；只有 denominator 的经济定义和 data lineage 验证完成后才计算，否则结果保持 unavailable。
 
+CL 2021–2025 使用 `interest_expense_for_coverage = interest_expense_gross`：即计入当期损益、未与 Interest income 抵销的 financing Interest expense。2021 为 `interest_incurred - interest_capitalized`；2022–2025 为 `us-gaap:InterestExpenseNonoperating`。Interest income 不冲减 denominator；Capitalized Interest 因未计入当期损益而从 Interest incurred 中扣除；tax interest、pension interest cost 与 early-extinguishment loss 排除。该 treatment 仅对 CL-specific mapping 为 validated，不能未经 reconciliation 推广为 universal rule。
+
 EBITDA = Operating Income + D&A
 
 其中 D&A 必须使用已验证的 canonical `depreciation_and_amortization`。Impairment、Stock-based compensation、restructuring 和其他独立 non-cash items 不得加入 D&A。CL 2021–2025 使用 `us-gaap:DepreciationDepletionAndAmortization` 的 Cash Flow Statement 合计行，mapping 为 `direct_validated`。
