@@ -1,7 +1,7 @@
 # Project Status
 
 ## 当前阶段
-需求与架构定义已基本完成；仓库 information architecture、CL SEC Company Facts 可得性验证、2021–2025 CapEx、Debt、D&A 与 Interest reconciliation，以及 CL 2024–2025 quarterly cash-flow duration reconciliation 已完成。下一阶段仍是最小 data-ingestion prototype，本次任务未开始该功能开发。
+需求与架构定义已基本完成；仓库 information architecture、CL SEC Company Facts 可得性验证、2021–2025 CapEx、Debt、D&A 与 Interest reconciliation、CL 2024–2025 quarterly cash-flow duration reconciliation，以及 recent-filings Shares reconciliation 已完成。下一阶段仍是最小 data-ingestion prototype，本次任务未开始该功能开发。
 
 ## 已确认
 - 项目目标、V1 范围与首家公司 Colgate-Palmolive (CL)
@@ -24,6 +24,7 @@
 - CL 2021–2025 Interest economic concepts 已完成 reconciliation；`interest_expense_for_coverage = interest_expense_gross` 为 CL-specific validated treatment
 - CL 2022–2023 `InterestExpenseDebt` 是 Interest incurred，`InterestExpenseNonoperating` 是扣除 Capitalized Interest 后的 gross expense，重叠 tags 不拼接
 - CL 2024–2025 CFO、CapEx 与 D&A 的 3M/6M/9M/FY contexts 已验证；Q2–Q4 standalone 使用 cumulative difference 重建，六组年度 reconciliation 差异均为 0
+- CL 2024 Q1 至 2026 Q2 cover-page shares 已与 Company Facts 核对；`valuation_shares = current_shares_outstanding`，真实 observation date 不回填，超过 90 天仅 warning
 
 ## 下一任务
 1. 构建最小 data-ingestion prototype。

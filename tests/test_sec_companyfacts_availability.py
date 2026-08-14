@@ -74,7 +74,8 @@ class MappingTests(unittest.TestCase):
         expected = {
             "revenue", "cost_of_revenue", "gross_profit", "operating_income",
             "interest_expense", "pretax_income", "income_tax", "net_income",
-            "diluted_eps", "cash_and_equivalents", "accounts_receivable",
+            "diluted_eps", "diluted_weighted_average_shares",
+            "cash_and_equivalents", "accounts_receivable",
             "inventory", "current_assets", "total_assets", "current_liabilities",
             "short_term_debt", "long_term_debt", "total_debt", "current_shares_outstanding",
             "cash_from_operations", "capex", "depreciation_and_amortization",

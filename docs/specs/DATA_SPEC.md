@@ -60,6 +60,7 @@ Canonical mapping 统一的是**经济含义**，不是报表科目名称。不�
 - income_tax
 - net_income
 - diluted_eps
+- diluted_weighted_average_shares
 
 ### Balance sheet
 - cash_and_equivalents
@@ -102,6 +103,17 @@ Canonical mapping 统一的是**经济含义**，不是报表科目名称。不�
 - `valuation_shares = current_shares_outstanding`。
 - `current_shares_outstanding` 必须保留 observation date；不得把 10-K cover-page date 静默改写为 fiscal year-end。
 - `diluted_weighted_average_shares` 仅用于 EPS 类分析，不用于 valuation per-share denominator。
+- Canonical schema 至少包含 `current_shares_outstanding`、`observation_date`、`diluted_weighted_average_shares`、其 duration、`as_of_date`、`staleness_days`、source accession 与 `validation_status`。
+- `staleness_days = as_of_date - observation_date`。超过 90 天只产生 warning；不得自动估算、外推或用 diluted shares 替代。
+
+### CL recent-filings validated Shares mapping
+
+- 已逐项核对 2024 Q1 至 2026 Q2 共十个 10-K/10-Q：`dei:EntityCommonStockSharesOutstanding` 的 Company Facts value 与 observation date 均和正式 cover page 一致，标记为 `direct_validated`。
+- CL 的 10-Q cover-page observation date 在核对期间等于 quarter-end；2024 与 2025 10-K observation date 分别为 2025-01-31 与 2026-01-31，均比 fiscal year-end 晚 31 天，保留真实日期，不回填 12 月 31 日。
+- `us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding` 为 period-average EPS denominator；Q2/Q3 使用当季 3M context，不使用 6M/9M YTD average。
+- 截至 2026-08-14，最新 `valuation_shares` 为 797,172,829，observation date 为 2026-06-30，`staleness_days = 45`，不触发 warning。
+
+证据见 `docs/validation/CL_SHARES_RECONCILIATION.md`。
 
 ## Debt 与 lease 使用口径
 

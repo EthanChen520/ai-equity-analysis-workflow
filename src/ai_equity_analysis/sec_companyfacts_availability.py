@@ -49,6 +49,11 @@ FIELD_SPECS: dict[str, FieldSpec] = {
     "income_tax": FieldSpec(("us-gaap:IncomeTaxExpenseBenefit",)),
     "net_income": FieldSpec(("us-gaap:NetIncomeLoss",)),
     "diluted_eps": FieldSpec(("us-gaap:EarningsPerShareDiluted",)),
+    "diluted_weighted_average_shares": FieldSpec(
+        ("us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",),
+        validation_status="direct_validated",
+        note="EPS duration denominator；不得用于 valuation_shares。",
+    ),
     "cash_and_equivalents": FieldSpec(
         ("us-gaap:CashAndCashEquivalentsAtCarryingValue",), kind="instant"
     ),
@@ -95,9 +100,10 @@ FIELD_SPECS: dict[str, FieldSpec] = {
     "current_shares_outstanding": FieldSpec(
         ("dei:EntityCommonStockSharesOutstanding",),
         kind="fiscal_year_instant",
+        validation_status="direct_validated",
         note=(
-            "10-K cover-page observation 通常晚于财年末约一个月，且不是"
-            "diluted_weighted_average_shares。"
+            "近期 10-K/10-Q Company Facts 已与 cover page 核对；保留真实 observation_date，"
+            "且不得与 diluted_weighted_average_shares 混用。详见 CL_SHARES_RECONCILIATION.md。"
         ),
     ),
     "cash_from_operations": FieldSpec(

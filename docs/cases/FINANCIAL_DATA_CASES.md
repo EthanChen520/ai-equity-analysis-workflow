@@ -15,18 +15,18 @@
 - **如果处理错误的潜在影响：** 把 Interest income 净额化会机械高估 Interest Coverage；拼接重叠 tags 或混入 extinguishment / tax interest 会高估 financing cost，并扭曲 cost of debt 与趋势判断。
 - **面试价值：** 展示 XBRL tag 名称与经济含义不能画等号，必须用 statement/footnote reconciliation 解释重叠差异并建立 year-aware mapping。
 
-## Case 2 — `current_shares_outstanding` 的日期与用途
+## Case 2 — `current_shares_outstanding` 的日期、freshness 与用途
 
 - **Case 名称：** 10-K cover-page shares 不是财年加权平均股数
 - **业务概念：** Valuation share denominator 与 EPS share denominator
-- **公司 / 财年：** Colgate-Palmolive；2021–2025
-- **原始报表科目：** 10-K cover page 的 common shares outstanding
-- **XBRL tag：** `dei:EntityCommonStockSharesOutstanding`
-- **发现的问题：** observation date 通常为次年 1 月 31 日，并非 12 月 31 日 fiscal year-end，也不是 diluted weighted-average shares。
-- **核验过程：** 比较 10-K `fy`、cover-page `end` date 与字段定义。
-- **最终 canonical treatment：** `valuation_shares = current_shares_outstanding`，保留真实 observation date；`diluted_weighted_average_shares` 仅用于 EPS 类分析。
-- **如果处理错误的潜在影响：** per-share valuation denominator 错配，或把 point-in-time shares 与 period-average shares 混用。
-- **面试价值：** 展示同一“股数”概念必须按用途、时间属性和报表位置拆分。
+- **公司 / 财年：** Colgate-Palmolive；2024 Q1–2026 Q2
+- **原始报表科目：** 10-K/10-Q cover-page common shares outstanding；Income Statement diluted weighted-average shares
+- **XBRL tag：** `dei:EntityCommonStockSharesOutstanding`、`us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding`
+- **发现的问题：** current shares 是 point-in-time observation，diluted shares 是 duration-based EPS denominator。2024/2025 10-K cover-page dates 比 fiscal year-end 晚 31 天；如果回填年末或用 diluted average 代替，会制造不存在的日期或错误 denominator。
+- **核验过程：** 将 2024 Q1 至 2026 Q2 十个 Company Facts values/dates 与正式 cover pages 逐项核对，并验证 Q2/Q3 diluted shares 使用 3M standalone duration。十个 cover-page comparisons 差异均为 0。
+- **最终 canonical treatment：** `valuation_shares = current_shares_outstanding`；保留真实 `observation_date`。`diluted_weighted_average_shares` 仅用于 EPS。`staleness_days > 90` 只产生 warning，不估算、不回填、不 fallback。
+- **如果处理错误的潜在影响：** per-share valuation denominator 错配，静默扭曲 implied share price，并把 instant 与 period-average shares 混为一谈。
+- **面试价值：** 展示同一“股数”概念必须按用途、时间属性、duration 与 freshness policy 拆分，并通过 source reconciliation 防止方便性回填。
 
 ## Case 3 — `short_term_debt` / `total_debt_for_valuation`
 
