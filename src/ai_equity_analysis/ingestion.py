@@ -10,7 +10,7 @@ from typing import Iterable, Sequence
 
 from .alpha_vantage_client import AlphaVantageClient
 from .normalization import FinancialDataNormalizer
-from .records import FinancialRecord, normalize_ticker
+from .records import FinancialRecord, normalize_ticker, sort_records
 from .simfin_client import SimFinClient
 
 
@@ -53,10 +53,12 @@ class FinancialDataIngestion:
         end_year: int,
         price_start: str | None = None,
         price_end: str | None = None,
-        benchmark_ticker: str = "SPY",
+        benchmark_ticker: str | None = "SPY",
     ) -> list[FinancialRecord]:
         normalized_ticker = normalize_ticker(ticker)
-        normalized_benchmark = normalize_ticker(benchmark_ticker)
+        normalized_benchmark = (
+            normalize_ticker(benchmark_ticker) if benchmark_ticker is not None else None
+        )
         if start_year > end_year:
             raise ValueError("start_year cannot be after end_year")
         if (price_start is None) != (price_end is None):
@@ -77,7 +79,7 @@ class FinancialDataIngestion:
             prices[normalized_ticker] = self._simfin.fetch_prices(
                 normalized_ticker, start=price_start, end=price_end
             )
-            if normalized_benchmark != normalized_ticker:
+            if normalized_benchmark is not None and normalized_benchmark != normalized_ticker:
                 prices[normalized_benchmark] = self._simfin.fetch_prices(
                     normalized_benchmark, start=price_start, end=price_end
                 )
@@ -91,6 +93,34 @@ class FinancialDataIngestion:
             alpha_income_statement=alpha_income,
             prices_by_ticker=prices,
         )
+
+    def fetch_many(
+        self,
+        tickers: Sequence[str],
+        *,
+        start_year: int,
+        end_year: int,
+        price_start: str | None = None,
+        price_end: str | None = None,
+        benchmark_ticker: str | None = None,
+    ) -> list[FinancialRecord]:
+        """批量执行相同 ingestion contract，并避免重复抓取 benchmark。"""
+        normalized_tickers = tuple(dict.fromkeys(normalize_ticker(ticker) for ticker in tickers))
+        if not normalized_tickers:
+            raise ValueError("At least one ticker is required")
+        records: list[FinancialRecord] = []
+        for index, ticker in enumerate(normalized_tickers):
+            records.extend(
+                self.fetch(
+                    ticker,
+                    start_year=start_year,
+                    end_year=end_year,
+                    price_start=price_start,
+                    price_end=price_end,
+                    benchmark_ticker=benchmark_ticker if index == 0 else None,
+                )
+            )
+        return sort_records(records)
 
 
 def write_records_csv(records: Sequence[FinancialRecord], output_path: Path) -> None:

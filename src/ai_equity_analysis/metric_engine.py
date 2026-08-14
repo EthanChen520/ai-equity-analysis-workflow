@@ -130,8 +130,11 @@ class FinancialMetricEngine:
         ticker: str,
         annual_start_year: int,
         annual_end_year: int,
+        target_market_date: str | None = None,
     ) -> MetricReport:
         normalized_ticker = normalize_ticker(ticker)
+        if target_market_date is not None:
+            date.fromisoformat(target_market_date)
         company_records = [record for record in records if record.ticker == normalized_ticker]
         annual_snapshots = self._annual_snapshots(company_records)
         quarter_snapshots = self._quarter_snapshots(company_records)
@@ -175,7 +178,12 @@ class FinancialMetricEngine:
             for name in DERIVED_FUNDAMENTALS
         )
 
-        latest_price = self._latest_available(company_records, "close", "daily")
+        latest_price = self._latest_available(
+            company_records,
+            "close",
+            "daily",
+            on_or_before=target_market_date,
+        )
         latest_shares = self._latest_available(company_records, "shares_outstanding", "instant")
         valuation = valuation_metrics(
             latest_ttm.values,
@@ -204,6 +212,30 @@ class FinancialMetricEngine:
                 )
             )
         return MetricReport(normalized_ticker, tuple(results))
+
+    def calculate_many(
+        self,
+        records: Sequence[FinancialRecord],
+        *,
+        tickers: Sequence[str],
+        annual_start_year: int,
+        annual_end_year: int,
+        target_market_date: str | None = None,
+    ) -> tuple[MetricReport, ...]:
+        """对多个 ticker 使用同一 calculation contract 与 market-date cutoff。"""
+        normalized_tickers = tuple(dict.fromkeys(normalize_ticker(ticker) for ticker in tickers))
+        if not normalized_tickers:
+            raise ValueError("At least one ticker is required")
+        return tuple(
+            self.calculate(
+                records,
+                ticker=ticker,
+                annual_start_year=annual_start_year,
+                annual_end_year=annual_end_year,
+                target_market_date=target_market_date,
+            )
+            for ticker in normalized_tickers
+        )
 
     @staticmethod
     def _empty_snapshot(ticker: str, year: int | None, frequency: str) -> PeriodSnapshot:
@@ -338,7 +370,11 @@ class FinancialMetricEngine:
 
     @staticmethod
     def _latest_available(
-        records: Sequence[FinancialRecord], field: str, frequency: str
+        records: Sequence[FinancialRecord],
+        field: str,
+        frequency: str,
+        *,
+        on_or_before: str | None = None,
     ) -> FinancialRecord | None:
         candidates = [
             record
@@ -347,6 +383,7 @@ class FinancialMetricEngine:
             and record.frequency == frequency
             and record.status == "available"
             and record.period is not None
+            and (on_or_before is None or record.period <= on_or_before)
         ]
         return max(candidates, key=lambda record: record.period or "") if candidates else None
 

@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer 与 Financial Metric Engine 已完成，并通过 CL live smoke tests。系统可以按 ticker 生成 FY2021–FY2025 annual metrics、latest four standalone quarters TTM metrics 和 current valuation snapshot。Peers、anomaly detection、DCF、Dashboard 与 AI Research 尚未开始。
+V1 production financial-data ingestion layer、Financial Metric Engine 与 Core Peer Comparison Engine 已完成。系统可以批量处理 ticker，生成 annual、latest four standalone quarters TTM、current valuation snapshot，并比较已确定的 CL / PG / CHD / CLX Core Peer Group。Reference peers、anomaly detection、DCF、Dashboard 与 AI Research 尚未开始。
 
 ## 当前正式架构
 
@@ -33,8 +33,18 @@ V1 production financial-data ingestion layer 与 Financial Metric Engine 已完�
 - Annual Interest Coverage 使用 Alpha Vantage validated gross Interest Expense；TTM Interest Coverage 固定 `unavailable`。
 - Current valuation 使用 latest SimFin `close`、latest `shares_outstanding` 与 latest TTM fundamentals，计算 Market Cap、Enterprise Value、P/E、EV/EBITDA、EV/Sales 和 FCF Yield；不生成 historical multiple series。
 - 本地人工审核文件为 `outputs/CL_METRIC_SAMPLE.csv`，包含 120 rows；`outputs/` 由 Git ignore。
-- 当前 test suite 包含 25 个离线 tests 和 4 个 opt-in provider live tests；本阶段两组 ingestion 与 Metric Engine live smoke 均已实际通过。
 - CL ingestion live smoke：100/100 annual records available；quarterly 380 available + 20 policy-defined unavailable。
+- 实现 multi-ticker ingestion 与 metric execution；所有 ticker 复用同一 calculation contract，没有 CL-specific calculation logic。
+- 实现 Core Peer Comparison：Current comparison 使用各公司 latest available TTM，不使用不同 fiscal-year label 直接比较。
+- Valuation 使用共同 target market date；目标日无交易时选择最近前一可用交易日，并在输出中同时保留 target / actual market date。
+- 比较 14 个 TTM operating metrics（排除 TTM Interest Coverage）、4 个 current valuation metrics，并单独输出 Latest FY Interest Coverage。
+- Peer median 只使用 PG / CHD / CLX 的 available values；unavailable 不进入 median 或 rank。CL 不进入自己的 peer median。
+- 输出 shared peer median、CL vs peer median、数值降序 rank 与 percentile；rank 不表达 good / bad。
+- 本地人工审核文件为 `outputs/CL_PEER_COMPARISON_SAMPLE.csv`，包含 4 tickers × 19 metrics = 76 rows；`outputs/` 由 Git ignore。
+- 2026-08-14 live run 的 actual market date 均为 2026-08-13。Coverage：CL 19/19、PG 19/19、CHD 15/19、CLX 1/19。
+- CHD SimFin quarterly `Short Term Debt` 缺失，因此 ROIC、Net Debt / EBITDA、EV / EBITDA 与 EV / Sales 保持 unavailable；不将缺失 debt 当作零。
+- CLX SimFin PL / CF 缺少 FY2025 Q4 standalone quarter，latest quarters 不连续，因此无法构造 TTM；仅 Latest FY Interest Coverage available，period 为 2024-06-30。
+- 当前 test suite 包含 30 个离线 tests 和 6 个 opt-in provider live tests；Core Peer live sample 已实际生成。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -42,14 +52,15 @@ V1 production financial-data ingestion layer 与 Financial Metric Engine 已完�
 
 ## 当前边界
 
-- Production layer 当前包含 data retrieval、normalization、derived fundamentals、19 core metrics、TTM construction、current valuation 与 CSV output。
-- 不开发 Peers、anomaly detection、DCF、Dashboard 或 AI Research。
+- Production layer 当前包含 data retrieval、normalization、derived fundamentals、19 core metrics、TTM construction、current valuation、Core Peer Comparison 与 CSV output。
+- Peer scope 仅限 CL / PG / CHD / CLX Core Peer Group；不实现 Reference peers。
+- 不开发 anomaly detection、DCF、Dashboard 或 AI Research。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。
 
 ## 下一步
 
-Financial Metric Engine 停在可供下游消费和人工审核的 metric results；等待明确任务后才进入下一阶段。
+Core Peer Comparison Engine 停在 deterministic comparison results 与人工审核 sample；等待明确任务后才进入下一阶段。
 
 ## 待后续确认
 
@@ -59,6 +70,5 @@ Financial Metric Engine 停在可供下游消费和人工审核的 metric result
 - ROIC 与 Asset Turnover 依赖 SimFin period-end Balance Sheet 和 prior-period averages；缺失 prior balance 时保持 unavailable。
 - Current valuation 使用 latest unadjusted `close`；historical multiple series 明确不在当前范围。
 - Alpha Vantage free tier 存在 request pacing 与 daily quota；当前 client 已处理 burst spacing，但不提供持久 cache。
-- exact peer set
 - DCF risk-free rate / ERP source、normalized tax-rate rule 与 NWC definition
 - AI Research / Evidence source 的独立接口与证据保存方式
