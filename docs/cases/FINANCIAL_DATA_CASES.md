@@ -56,16 +56,16 @@
 
 ## Case 5 — Quarterly CFO YTD 与 standalone quarter
 
-- **Case 名称：** SEC cash-flow duration context 风险
-- **业务概念：** Quarterly CFO 与 quarterly FCF
-- **公司 / 财年：** Colgate-Palmolive；具体季度数值尚未核验
-- **原始报表科目：** Net cash provided by operations
-- **XBRL tag：** 候选 `us-gaap:NetCashProvidedByUsedInOperatingActivities`
-- **发现的问题：** 10-Q cash-flow facts 可能是 cumulative YTD，不能直接解释为 standalone Q2 或 Q3。
-- **核验过程：** 已确定必须检查 start/end duration 与 comparative context；尚未完成 CL 真实季度逐项案例。
-- **最终 canonical treatment：** `unresolved`；按 Q2 = H1 YTD - Q1、Q3 = 9M YTD - H1 YTD、Q4 = FY - 9M YTD 的确定性规则处理，前提是 context 验证通过。
-- **如果处理错误的潜在影响：** 季度 CFO、FCF、margin 与异常检测产生数量级错误。
-- **面试价值：** 展示对 XBRL duration facts 和 silent data error 的理解。
+- **Case 名称：** CL cumulative YTD cash-flow facts 的 silent error 风险
+- **业务概念：** Quarterly CFO、CapEx、D&A 与 quarterly FCF
+- **公司 / 财年：** Colgate-Palmolive；2024–2025
+- **原始报表科目：** Net cash provided by operations、Capital expenditures、Depreciation and amortization
+- **XBRL tag：** `us-gaap:NetCashProvidedByUsedInOperatingActivities`、`us-gaap:PaymentsToAcquireProductiveAssets`、`us-gaap:DepreciationDepletionAndAmortization`
+- **发现的问题：** Q2/Q3 Company Facts 的主要 Cash Flow contexts 从 1 月 1 日开始，是 6M/9M cumulative YTD。YTD 数据如果直接当季度数据会产生 silent error；例如 2024 CFO Q2 YTD 为 1,671，但 standalone Q2 实际为 1,671 - 681 = 990。
+- **核验过程：** 逐项验证 10-Q/10-K 的 start/end、duration、form、fp 与 accession，并使用 Q2 = 6M - 3M、Q3 = 9M - 6M、Q4 = FY - 9M 重建。D&A 的 Q2/Q3 另有 reported 3M contexts，四个 direct comparisons 差异均为 0；六组 field-year 的季度合计与 FY 差异均为 0。
+- **最终 canonical treatment：** Q1 reported 3M 为 `direct_validated`；Q2–Q4 为保留完整 `source_periods` 的 `derived_validated`。缺少必要累计期时保持 `unresolved`，不进行猜测。
+- **如果处理错误的潜在影响：** 季度 CFO、FCF、margin、趋势与异常检测出现系统性高估，并且数值看似合理而不易被发现。
+- **面试价值：** 展示通过 duration-aware parsing、deterministic derivation、lineage 与 FY reconciliation 防止 silent data error。
 
 ## Case 6 — D&A 合计 tag 与其他 non-cash items 的边界
 

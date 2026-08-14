@@ -156,6 +156,16 @@ SEC cash-flow statements 可能采用 cumulative YTD。系统必须先识别 dur
 
 未完成 duration 和 comparative-column 核验时保持 `unresolved`。
 
+### CL 2024–2025 validated quarterly cash-flow mapping
+
+- `cash_from_operations`、`capex` 与 `depreciation_and_amortization` 的 10-Q Q2/Q3 cumulative facts 均从 1 月 1 日开始；6M/9M YTD 不得直接作为 standalone quarter。
+- Q1 的 3M reported fact 为 `direct_validated`；Q2、Q3、Q4 分别使用 `6M - 3M`、`9M - 6M`、`FY - 9M`，为 `derived_validated`。
+- 每个 derived value 必须保留完整 `source_periods`、`duration = 3M`、`fiscal_year`、`fiscal_quarter` 与 `mapping_method`；必要累计期缺失时保持 `unresolved`，允许确定性减法产生负值。
+- CL 的 D&A 在 Q2/Q3 还提供 3M standalone contexts；这些 reported facts 为 `direct_validated`，且 2024–2025 均与 cumulative derivation 一致。
+- 三个 fields 在 2024–2025 的四季度重建合计均与 FY reported value 一致，差异为 0。
+
+证据见 `docs/validation/CL_QUARTERLY_CASH_FLOW_RECONCILIATION.md`。
+
 ## 缺失数据规则
 
 除非存在确定性且已记录的 derivation rule，不得使用 LLM 编造或数值插补缺失 filing fact。
