@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 architecture pivot 与 repository cleanup 已完成。正式 structured financial-data architecture 已从 SEC-first fundamentals reconstruction 转为 standardized providers + analysis engine。当前尚未开发新的 SimFin / Alpha Vantage ingestion，也未开始 Metrics、Peers、DCF、Dashboard 或 AI Research。
+V1 production financial-data ingestion layer 与 Financial Metric Engine 已完成，并通过 CL live smoke tests。系统可以按 ticker 生成 FY2021–FY2025 annual metrics、latest four standalone quarters TTM metrics 和 current valuation snapshot。Peers、anomaly detection、DCF、Dashboard 与 AI Research 尚未开始。
 
 ## 当前正式架构
 
@@ -17,6 +17,24 @@ V1 architecture pivot 与 repository cleanup 已完成。正式 structured finan
 
 - 完成 CL SimFin free API PoC，确认其主要 statements、Debt、Shares 与 CL/SPY prices 的可用性及已知字段限制。
 - 完成 CL Alpha Vantage free API PoC，确认 CapEx annual/quarterly 可用，gross Interest Expense 仅 annual 可靠。
+- 实现 `SimFinClient`：批量 annual/quarterly PL / BS / CF、weighted shares、common shares 与 daily prices。
+- 实现 `AlphaVantageClient`：仅访问 `CASH_FLOW` 与 `INCOME_STATEMENT`，包含 free-tier request spacing、limited retry 和 credential-safe errors。
+- 实现 provider normalization 与 unified `FinancialRecord`；输出字段为 `field`、`value` 和必要 metadata：`ticker`、`period`、`fiscal_year`、`fiscal_quarter`、`frequency`、`source`、`status`。
+- 从 SimFin 增加 `pretax_income` 与 `diluted_eps`；后者来自同一 statements request 的 `DERIVED / Earnings Per Share, Diluted`。
+- 固化 fallback policy：CapEx annual/quarterly 使用 Alpha Vantage；annual gross Interest Expense 使用 Alpha Vantage；quarterly Interest Expense 始终 `unavailable`。
+- Balance Sheet annual records 使用同 fiscal year 的 SimFin Q4 observation；PL/CF 使用 FY observation。
+- `shares_outstanding` 保留 SimFin 真实 instant observation date，并额外保留 provider 最新 observation；不回填 fiscal date。
+- 实现 CLI 与 CSV writer；本地 sample 输出为 `outputs/CL_FINANCIAL_DATA_SAMPLE.csv`，该目录由 Git ignore，不提交 provider/market data。
+- 实现四个 derived fundamentals：`total_debt`、`net_debt`、`ebitda`、`fcf`。
+- 实现 METRIC_SPEC 的 19 个 core metrics：15 个 annual/TTM operating metrics 与 4 个 current valuation metrics。
+- Growth 在 base <= 0 或 sign change 时返回 `not_meaningful` / N/M 并保留 absolute change。
+- Effective Tax Rate 使用 `-income_tax / pretax_income`；pretax loss、tax benefit 或 0%–100% 之外结果不猜测，返回 unavailable / warning。
+- Latest TTM 使用最近四个已存在且连续的 standalone quarters；current TTM 为 2025 Q3–2026 Q2，period end 为 2026-06-30。
+- Annual Interest Coverage 使用 Alpha Vantage validated gross Interest Expense；TTM Interest Coverage 固定 `unavailable`。
+- Current valuation 使用 latest SimFin `close`、latest `shares_outstanding` 与 latest TTM fundamentals，计算 Market Cap、Enterprise Value、P/E、EV/EBITDA、EV/Sales 和 FCF Yield；不生成 historical multiple series。
+- 本地人工审核文件为 `outputs/CL_METRIC_SAMPLE.csv`，包含 120 rows；`outputs/` 由 Git ignore。
+- 当前 test suite 包含 25 个离线 tests 和 4 个 opt-in provider live tests；本阶段两组 ingestion 与 Metric Engine live smoke 均已实际通过。
+- CL ingestion live smoke：100/100 annual records available；quarterly 380 available + 20 policy-defined unavailable。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -24,18 +42,23 @@ V1 architecture pivot 与 repository cleanup 已完成。正式 structured finan
 
 ## 当前边界
 
-- 本阶段不开发 SimFin ingestion 或 Alpha Vantage ingestion。
-- 本阶段不开发 Metrics、Peers、DCF、Dashboard 或 AI Research。
+- Production layer 当前包含 data retrieval、normalization、derived fundamentals、19 core metrics、TTM construction、current valuation 与 CSV output。
+- 不开发 Peers、anomaly detection、DCF、Dashboard 或 AI Research。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。
 
 ## 下一步
 
-等待明确任务后再进入 standardized provider ingestion；在此之前不继续下一阶段功能开发。
+Financial Metric Engine 停在可供下游消费和人工审核的 metric results；等待明确任务后才进入下一阶段。
 
 ## 待后续确认
 
 - market-data licensing 与 cache/retention 边界
+- SimFin `shares_outstanding` 历史 observation 并非每季度完全规则；当前保留真实 instant series，不进行补齐。
+- Ingestion 继续保留 provider 原始 units/sign；Metric Engine 已实现 tax expense sign、positive CapEx/D&A/gross Interest 和 ratio economic interpretation。展示层的 rounding/formatting contract 尚未定义。
+- ROIC 与 Asset Turnover 依赖 SimFin period-end Balance Sheet 和 prior-period averages；缺失 prior balance 时保持 unavailable。
+- Current valuation 使用 latest unadjusted `close`；historical multiple series 明确不在当前范围。
+- Alpha Vantage free tier 存在 request pacing 与 daily quota；当前 client 已处理 burst spacing，但不提供持久 cache。
 - exact peer set
 - DCF risk-free rate / ERP source、normalized tax-rate rule 与 NWC definition
 - AI Research / Evidence source 的独立接口与证据保存方式

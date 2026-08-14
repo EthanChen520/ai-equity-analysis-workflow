@@ -30,7 +30,20 @@
 
 ## 当前阶段
 
-V1 architecture pivot 与 deprecated SEC fundamentals prototype cleanup 已完成。SimFin / Alpha Vantage ingestion、Metrics、Peers、DCF、Dashboard 和 AI Research 尚未在本阶段开发。
+V1 production financial-data ingestion 与 Financial Metric Engine 已完成：支持 annual FY2021–FY2025 metrics、latest TTM、current valuation snapshot，以及明确的 unavailable / warning / N/M handling。Peers、DCF、Dashboard 和 AI Research 尚未开发。
+
+CLI 示例（API keys 从环境变量读取）：
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+python -m ai_equity_analysis.ingestion CL --start-year 2021 --end-year 2025 --price-start 2025-12-01 --price-end 2025-12-31 --output .\outputs\CL_FINANCIAL_DATA_SAMPLE.csv
+```
+
+Metric Engine：
+
+```powershell
+python -m ai_equity_analysis.metric_engine CL --start-year 2021 --end-year 2025 --output .\outputs\CL_METRIC_SAMPLE.csv
+```
 
 相关文档：
 

@@ -102,10 +102,12 @@ V1 不实现：
 ## Coverage 与 period semantics
 
 - 目标为至少 5 个 annual periods，并在 provider 数据可靠时取得至少 8–12 个 quarterly periods。
-- 每条 observation 必须保留 provider、provider field、fiscal year、fiscal period、period end、currency、unit、raw value 和 retrieval timestamp。
+- Unified output 使用 long format。每条 observation 包含 `field`、`value`，以及仅以下必要 metadata：`ticker`、`period`、`fiscal_year`、`fiscal_quarter`、`frequency`、`source`、`status`。
 - Annual 与 quarterly observations 不得混用。
 - Provider 已返回 standalone quarter 时直接保留；不得再次进行 YTD subtraction。
 - 若 quarterly period semantics 无法确定，标记 `unavailable` / warning，不做推断。
+- `shares_outstanding` 使用真实 observation date，`frequency = instant`，不伪装成 annual/quarterly observation；请求期间内 observations 之外额外保留 provider 最新 observation。
+- `close` 与 `adjusted_close` 使用 `frequency = daily`，不填充 fiscal metadata。
 
 ## Availability 与 warning
 
