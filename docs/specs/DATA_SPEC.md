@@ -1,68 +1,39 @@
 # Data Specification — V1
 
-## 数据源层级
+## 目标架构
 
-### Fundamentals、filings 与 events
-主要数据源：SEC EDGAR / XBRL。
+V1 structured financial-data layer 使用 **standardized providers + analysis engine**。项目不建设 financial-data-vendor infrastructure，也不在 runtime 自动执行 SEC fundamentals reconstruction 或 XBRL normalization。
 
-优先访问路径：
-1. SEC Company Facts / submissions API
-2. Filing-level Inline XBRL fallback
-3. Canonical field mapping
-4. 缺失或含义不明确的值保持缺失，直至完成核验
+## 数据源 policy
 
-### Market data
-运行时数据源：Tiingo，用于公司与 peers 的 daily prices、SPY benchmark prices，以及必要时的 volume。
+| Source | Role | Approved scope |
+|---|---|---|
+| SimFin | Primary structured data source | PL / BS / CF、Debt、Shares、CL/SPY prices |
+| Alpha Vantage | Limited fallback | CapEx annual + quarterly；gross Interest Expense annual only |
+| SEC/company filings | Separate future Evidence source | AI Research / evidence retrieval；不进入 structured financial-data fallback chain |
 
-不得提交 API keys 或受许可限制的 raw market-data caches。
+不得未经 decision 更新扩大 Alpha Vantage fallback 字段，也不得增加新的 data provider。
 
-## 完整性要求
-目标为至少 5 个年度期间，并在可行时取得至少 8–12 个季度。数据质量优先级为 Completeness、Consistency、Programmability、Reliability / officialness、Recency。
+## Primary structured data — SimFin
 
-## Canonical mapping 原则
+SimFin 提供 V1 的标准化 annual / quarterly financial statements 与市场数据：
 
-Canonical mapping 统一的是**经济含义**，不是报表科目名称。不同公司或不同年份可能对同一经济项目使用不同的财报科目名称、XBRL tags 或 company-specific extensions。
+### Income Statement
 
-字段映射必须综合判断：
-- economic definition
-- financial statement location
-- XBRL concept
-- period/context
-- unit
-- historical continuity
-- reconciliation with the reported financial statement
-
-允许 company-specific mapping 和 year-aware mapping。禁止仅因科目名称或 tag 名相似，就自动认定其经济含义相同。不同 tag 的重叠期间数值不一致时，必须保留差异并继续核验，不得静默拼接。
-
-## Data lineage 与 validation status
-
-每条 canonical mapping 必须保留 company / CIK、filing form、accession、filed date、source URL 或 SEC filing locator、原始 namespace / XBRL tag / company-specific extension、period/context、unit、原始值、mapping rule 及版本、reconciliation evidence 和 `validation_status`。
-
-允许的 `validation_status`：
-- `candidate`：完成可得性检查，但尚未完成经济含义 reconciliation
-- `validated`：已与正式报表披露完成核对
-- `direct_validated`：公司直接披露值已确认符合 canonical economic definition
-- `derived_validated`：互斥组成项经确定性计算并与正式披露 reconciliation 通过
-- `unavailable`：所需字段未单独披露或无法可靠取得
-- `unresolved`：存在缺失、冲突或口径问题
-- `rejected`：已确认不符合 canonical economic definition
-- `not_applicable`：该字段不属于当前数据源或公司场景
-
-## Canonical raw fields
-
-### Income statement
 - revenue
 - cost_of_revenue
 - gross_profit
 - operating_income
-- interest_expense
 - pretax_income
 - income_tax
 - net_income
 - diluted_eps
 - diluted_weighted_average_shares
 
-### Balance sheet
+SimFin 的 net Interest Expense 不得作为 gross Interest Expense 或 Interest Coverage denominator。
+
+### Balance Sheet / Debt / Shares
+
 - cash_and_equivalents
 - accounts_receivable
 - inventory
@@ -71,119 +42,106 @@ Canonical mapping 统一的是**经济含义**，不是报表科目名称。不�
 - current_liabilities
 - short_term_debt
 - long_term_debt
-- total_debt
+- total_debt_for_valuation
 - current_shares_outstanding
 
-### Cash flow
+`valuation_shares = current_shares_outstanding`。`diluted_weighted_average_shares` 只用于 EPS 类分析。Shares 必须保留 provider observation/end date；不得把 weighted-average shares 当作 point-in-time shares。
+
+Debt 使用 SimFin standardized Debt 输出。若 provider total 已包含 Finance Lease，不得再次叠加；无法可靠取得或拆分的 lease components 标记 `unavailable` / warning，不执行 SEC reconstruction。Operating Lease 在 V1 不计入 `total_debt_for_valuation`。
+
+### Cash Flow
+
 - cash_from_operations
-- capex
 - depreciation_and_amortization
 - dividends_paid
 - share_repurchases
 
-### CL 2021–2025 validated D&A mapping
-
-- `depreciation_and_amortization` 表示用于 `EBITDA = Operating Income + D&A` 和 FCFF add-back 的 period D&A expense。
-- CL 使用 `us-gaap:DepreciationDepletionAndAmortization` 标记 Consolidated Statements of Cash Flows 的 `Depreciation and amortization` 合计行。
-- 2021–2025 Company Facts 与正式 Cash Flow Statement 逐年差异为 0，`mapping_method = direct_validated`。
-- `us-gaap:AmortizationOfIntangibleAssets` 仅是 Amortization component；可用于 footnote reconciliation，不能单独代替完整 D&A。
-- Impairment、Stock-based compensation、restructuring 和其他 non-cash items 不属于该 canonical field，不得加入 D&A。
-- 若其他公司只能取得独立 Depreciation 与 Amortization，只有两个组成项均具有 data lineage 且完成 reconciliation 时，才允许 `derived_validated`；缺失时保持 `unresolved`。
-
-证据见 `docs/validation/CL_DA_RECONCILIATION.md`。
+SimFin CL quarterly Cash Flow 已在 PoC 中验证为 standalone quarter。V1 使用 provider 返回的 standalone values，不自行从 SEC cumulative/YTD facts 重建季度。
 
 ### Market
-- raw_close
-- adjusted_close
-- volume
-- benchmark_adjusted_close
 
-## Shares 使用口径
+- CL raw / adjusted price
+- SPY raw / adjusted benchmark price
+- volume（如 provider 返回且后续需要）
 
-- `valuation_shares = current_shares_outstanding`。
-- `current_shares_outstanding` 必须保留 observation date；不得把 10-K cover-page date 静默改写为 fiscal year-end。
-- `diluted_weighted_average_shares` 仅用于 EPS 类分析，不用于 valuation per-share denominator。
-- Canonical schema 至少包含 `current_shares_outstanding`、`observation_date`、`diluted_weighted_average_shares`、其 duration、`as_of_date`、`staleness_days`、source accession 与 `validation_status`。
-- `staleness_days = as_of_date - observation_date`。超过 90 天只产生 warning；不得自动估算、外推或用 diluted shares 替代。
+SimFin 是 V1 runtime price source。不得提交 API keys 或受许可限制的 raw market-data files/caches。
 
-### CL recent-filings validated Shares mapping
+## Limited fallback — Alpha Vantage
 
-- 已逐项核对 2024 Q1 至 2026 Q2 共十个 10-K/10-Q：`dei:EntityCommonStockSharesOutstanding` 的 Company Facts value 与 observation date 均和正式 cover page 一致，标记为 `direct_validated`。
-- CL 的 10-Q cover-page observation date 在核对期间等于 quarter-end；2024 与 2025 10-K observation date 分别为 2025-01-31 与 2026-01-31，均比 fiscal year-end 晚 31 天，保留真实日期，不回填 12 月 31 日。
-- `us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding` 为 period-average EPS denominator；Q2/Q3 使用当季 3M context，不使用 6M/9M YTD average。
-- 截至 2026-08-14，最新 `valuation_shares` 为 797,172,829，observation date 为 2026-06-30，`staleness_days = 45`，不触发 warning。
+只有以下两个 fallback 获批准：
 
-证据见 `docs/validation/CL_SHARES_RECONCILIATION.md`。
+### CapEx
 
-## Debt 与 lease 使用口径
+- Alpha Vantage field：`capitalExpenditures`
+- Annual：允许
+- Quarterly：允许
+- CL PoC：FY2021–FY2025 annual 与 validated benchmark 5/5 一致；季度为 standalone，年度加总差异为 0
 
-- `total_debt_for_valuation` 包含 interest-bearing debt 和 Finance Lease。
-- Operating Lease 在 V1 采用路线 A：不计入 `total_debt_for_valuation`。
-- 对 Operating Lease-heavy 行业，V1 口径可能造成 Enterprise Value 和可比指标失真；未来需要评估 lease-adjusted valuation，当前不静默调整。
-- `short_term_debt`、`long_term_debt`、Finance Lease 与最终 `total_debt_for_valuation` 必须完成报表 reconciliation，不能仅凭一个聚合 tag 直接认定通过。
+当 SimFin 缺少可靠独立 CapEx 时，使用 Alpha Vantage CapEx。不得使用 SimFin `Change in Fixed Assets & Intangibles` 代替严格 CapEx。
 
-### CL 2021–2025 validated Debt mapping
+### Gross Interest Expense
 
-- `notes_and_loans_payable`：2021–2023 使用 `us-gaap:ShortTermBankLoansAndNotesPayable`；2024–2025 使用更细粒度的 `us-gaap:NotesAndLoansPayableCurrent`。
-- `current_portion_of_long_term_debt`：`us-gaap:LongTermDebtCurrent`。
-- `long_term_debt`：`us-gaap:LongTermDebtNoncurrent`。
-- `long_term_debt_including_current`：`us-gaap:LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities`。
-- `finance_lease_liabilities_total` 在 Debt footnote 单独保存；其 current/noncurrent split 未单独披露，保持 `unavailable`。
-- `operating_lease_liabilities_current` 与 `operating_lease_liabilities_noncurrent` 单独保存，但不进入 V1 `total_debt_for_valuation`。
+- Alpha Vantage field：`interestExpense`
+- Annual：允许
+- Quarterly：不允许
+- CL PoC：FY2021–FY2025 annual 与 validated gross benchmark 5/5 一致；quarterly mapping 跨年度不稳定
 
-CL 的 `long_term_debt_including_current` 已包含 Finance Lease，因此：
+Annual `interest_expense_for_coverage` 可使用 Alpha Vantage gross `interestExpense`。不得使用 SimFin net Interest Expense 或 Alpha Vantage quarterly `interestExpense` 猜测 quarterly gross denominator。
 
-`total_debt_for_valuation = notes_and_loans_payable + long_term_debt_including_current`
+## Quarterly Interest boundary
 
-不得再次加 `finance_lease_liabilities_total`。该 year-aware formula 在 2021–2025 与 company-reported Total Debt 逐年差异为 0，标记为 `derived_validated`；company-reported Total Debt 标记为 `direct_validated`。证据见 `docs/validation/CL_DEBT_RECONCILIATION.md`。
+V1 不实现：
 
-## Interest economic concepts
+- quarterly gross Interest Expense
+- quarterly Interest Coverage
+- net-to-gross Interest derivation
+- 基于年度值的季度分摊或插值
 
-Interest Coverage 不使用简单的 net interest line。系统必须保留并区分 gross interest expense、interest income、capitalized interest、Finance Lease interest 和 filing 中实际使用的其他 interest economic concepts。具体 numerator 和 denominator 在计算前必须具有已验证的定义和 data lineage。
+相关输出必须标记 `unavailable`，并可附 warning 说明 provider limitation。
 
-### CL 2021–2025 validated Interest mapping
+## Coverage 与 period semantics
 
-- 用于 Income Statement 展示的 raw `interest_expense` 必须同时保留 `reported_line_basis`：2021–2023 是 net reported line 175、153、232；2024–2025 是 gross expense line 292、267。该 presentation-aware field 不直接用于跨年 Interest Coverage。
-- `interest_incurred`：2021–2023 使用 `us-gaap:InterestExpenseDebt`；表示资本化前当期发生的 borrowing interest。2024–2025 未单独披露，保持 `unavailable`。
-- `interest_capitalized`：2021–2023 使用 `us-gaap:InterestCostsCapitalizedAdjustment`；2024–2025 保持 `unavailable`。
-- `interest_expense_gross`：表示计入当期损益、未与 Interest income 抵销的 financing Interest expense。2021 使用 `interest_incurred - interest_capitalized`，为 `derived_validated`；2022–2025 使用 `us-gaap:InterestExpenseNonoperating`，为 `direct_validated`。
-- `interest_income`：2021 使用 `us-gaap:InterestIncomeOther`；2022–2025 使用 `us-gaap:InvestmentIncomeInterest`，均单独保存。
-- `interest_expense_net_reported`：2021–2023 为 Income Statement 的 `Interest (income) expense, net`，使用 company extension `cl:InterestExpenseNet`；2024–2025 改为 expense 与 income 分列，因此 net reported field 保持 `unavailable`，不得把计算值冒充 reported value。
-- 2021 使用 2023 10-K 的重分类比较列：Interest incurred 120、Capitalized Interest 3、Interest income 17、early-extinguishment loss 75，reconcile 到 reported net 175。不得使用原 2021 10-K 的 Interest incurred 195 作为可比 financing interest，因为其中包含后来单列的 75 debt-extinguishment loss。
-- tax interest、pension interest cost 与 early-extinguishment loss 不属于 financing Interest expense；Finance Lease interest 未单独披露，保持 `unavailable`，不得估算或另行叠加。
+- 目标为至少 5 个 annual periods，并在 provider 数据可靠时取得至少 8–12 个 quarterly periods。
+- 每条 observation 必须保留 provider、provider field、fiscal year、fiscal period、period end、currency、unit、raw value 和 retrieval timestamp。
+- Annual 与 quarterly observations 不得混用。
+- Provider 已返回 standalone quarter 时直接保留；不得再次进行 YTD subtraction。
+- 若 quarterly period semantics 无法确定，标记 `unavailable` / warning，不做推断。
 
-CL-specific `interest_expense_for_coverage = interest_expense_gross`。该规则对 CL 2021–2025 已验证，但 universal mapping 仍为 `unresolved`。证据见 `docs/validation/CL_INTEREST_RECONCILIATION.md`。
+## Availability 与 warning
 
-## Evidence pool
+Structured data 必须区分：
 
-优先级为 10-K、10-Q、8-K、filing exhibits（尤其是 earnings releases）。重点证据区域包括 MD&A、Results of Operations、Risk Factors、segment discussion、guidance、restructuring、acquisitions / divestitures、impairments、financing events 和 management changes。
+- `available`：字段存在，period / unit / economic meaning 足以支持批准用途
+- `unavailable`：字段缺失或批准的 provider/fallback 不覆盖该用途
+- `warning`：字段存在，但存在 freshness、coverage、period 或口径风险，必须向 Human 暴露
 
-## Quarterly cash-flow 规则
+缺失或异常数据不得由 LLM 编造、数值插补或从 net/gross 等不同经济口径推断。Human 可决定是否进行独立调查，但该调查不是 automated structured-data pipeline 的一部分。
 
-SEC cash-flow statements 可能采用 cumulative YTD。系统必须先识别 duration context，再将数值解释为 standalone quarter：
-- Q1 = three-month filing
-- Q2 standalone = H1 YTD - Q1
-- Q3 standalone = 9M YTD - H1 YTD
-- Q4 standalone = FY - 9M YTD
+## Deterministic validation
 
-未完成 duration 和 comparative-column 核验时保持 `unresolved`。
+Code 负责：
 
-### CL 2024–2025 validated quarterly cash-flow mapping
+- unit 与 sign normalization
+- annual / quarterly period checks
+- duplicate 与 missing detection
+- approved provider fallback selection
+- annual-to-quarterly reconciliation checks（仅作 warning/validation，不生成缺失值）
+- source metadata 与 warning propagation
 
-- `cash_from_operations`、`capex` 与 `depreciation_and_amortization` 的 10-Q Q2/Q3 cumulative facts 均从 1 月 1 日开始；6M/9M YTD 不得直接作为 standalone quarter。
-- Q1 的 3M reported fact 为 `direct_validated`；Q2、Q3、Q4 分别使用 `6M - 3M`、`9M - 6M`、`FY - 9M`，为 `derived_validated`。
-- 每个 derived value 必须保留完整 `source_periods`、`duration = 3M`、`fiscal_year`、`fiscal_quarter` 与 `mapping_method`；必要累计期缺失时保持 `unresolved`，允许确定性减法产生负值。
-- CL 的 D&A 在 Q2/Q3 还提供 3M standalone contexts；这些 reported facts 为 `direct_validated`，且 2024–2025 均与 cumulative derivation 一致。
-- 三个 fields 在 2024–2025 的四季度重建合计均与 FY reported value 一致，差异为 0。
+LLM 不执行确定性财务计算，也不选择未经批准的 fallback。
 
-证据见 `docs/validation/CL_QUARTERLY_CASH_FLOW_RECONCILIATION.md`。
+## Evidence source separation
 
-## 缺失数据规则
+SEC 10-K、10-Q、8-K、exhibits 和 company filings 后续可进入独立 AI Research / Evidence layer，用于解释、引用和人工调查。该 layer：
 
-除非存在确定性且已记录的 derivation rule，不得使用 LLM 编造或数值插补缺失 filing fact。
+- 不覆盖 structured provider value
+- 不自动重建缺失 accounting facts
+- 不把 filing/XBRL extraction 重新引入 V1 structured-data pipeline
+- 必须保留可追溯 source evidence
 
-## Industry 与 peers
+## PoC evidence
 
-- SEC SIC 可作为基础分类参考。
-- V1 peer group 由人工确认。
-- 不得仅依赖 SIC 判断 comparable companies。
+- `docs/validation/SIMFIN_CL_POC.md`
+- `docs/validation/ALPHAVANTAGE_CL_POC.md`
+
+旧 SEC fundamentals prototype 文档已归档至 `docs/archive/sec_data_prototype/`，默认不作为当前开发上下文读取。
