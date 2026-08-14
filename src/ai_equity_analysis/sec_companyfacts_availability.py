@@ -60,25 +60,34 @@ FIELD_SPECS: dict[str, FieldSpec] = {
         ("us-gaap:LiabilitiesCurrent",), kind="instant"
     ),
     "short_term_debt": FieldSpec(
-        ("us-gaap:ShortTermBorrowings", "us-gaap:LongTermDebtCurrent"),
+        (
+            "us-gaap:ShortTermBankLoansAndNotesPayable",
+            "us-gaap:NotesAndLoansPayableCurrent",
+            "us-gaap:LongTermDebtCurrent",
+        ),
         kind="instant",
-        validation_status="unresolved",
+        validation_status="validated",
         note=(
-            "ShortTermBorrowings 缺失；LongTermDebtCurrent 仅覆盖一年内到期的"
-            "长期债务，不一定等于全部 short-term debt。"
+            "使用 year-aware mapping：2021–2023 分别保存 notes/loans 与 current portion；"
+            "2024–2025 的 aggregate current-debt tag 另用细粒度组成项核验。"
         ),
     ),
     "long_term_debt": FieldSpec(
         ("us-gaap:LongTermDebtNoncurrent", "us-gaap:LongTermDebt"),
         kind="instant",
+        validation_status="validated",
     ),
     "total_debt": FieldSpec(
-        ("us-gaap:LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",),
+        (
+            "us-gaap:LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+            "us-gaap:ShortTermBankLoansAndNotesPayable",
+            "us-gaap:NotesAndLoansPayableCurrent",
+        ),
         kind="instant",
-        validation_status="unresolved",
+        validation_status="derived_validated",
         note=(
-            "候选 tag 包含 current maturities 和 capital-lease obligations；"
-            "使用前仍需按 total_debt_for_valuation 定义完成 reconciliation。"
+            "采用互斥 year-aware formula；Finance Lease 已包含在 long-term aggregate 中，"
+            "不再次相加。详见 CL_DEBT_RECONCILIATION.md。"
         ),
     ),
     "current_shares_outstanding": FieldSpec(

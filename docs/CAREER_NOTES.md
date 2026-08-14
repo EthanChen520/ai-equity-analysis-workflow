@@ -91,3 +91,7 @@ Decision:
 ### 11. 以经济含义为核心标准化财务数据
 Decision:
 Canonical mapping 不依赖科目或 XBRL tag 名称相似性，而是通过 reconciliation、company-specific mapping 和 year-aware mapping 处理跨公司、跨期的经济口径差异。
+
+### 12. 用互斥组成项防止 Finance Lease double counting
+Decision:
+Debt 标准化采用 mutually exclusive components + reconciliation，先确认 Finance Lease 是否已包含在 Debt aggregate 中，再构造 `total_debt_for_valuation`，避免机械叠加 XBRL fields。

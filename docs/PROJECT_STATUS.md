@@ -1,7 +1,7 @@
 # Project Status
 
 ## 当前阶段
-需求与架构定义已基本完成；仓库 information architecture、CL SEC Company Facts 可得性验证和 2021–2025 CapEx reconciliation 已完成。下一阶段仍是最小 data-ingestion prototype，本次任务未开始该功能开发。
+需求与架构定义已基本完成；仓库 information architecture、CL SEC Company Facts 可得性验证、2021–2025 CapEx 与 Debt reconciliation 已完成。下一阶段仍是最小 data-ingestion prototype，本次任务未开始该功能开发。
 
 ## 已确认
 - 项目目标、V1 范围与首家公司 Colgate-Palmolive (CL)
@@ -17,6 +17,8 @@
 - `total_debt_for_valuation` 包含 interest-bearing debt 和 Finance Lease；Operating Lease V1 采用路线 A
 - Interest Coverage 不直接使用简单 net interest line
 - CL `PaymentsToAcquireProductiveAssets` 与 2021–2025 正式披露 Capital expenditures 逐年一致
+- CL 2021–2025 `total_debt_for_valuation` 已完成 Balance Sheet、Debt footnote、Finance Lease、Operating Lease 和 company-reported Total Debt reconciliation
+- CL Debt 使用 mutually exclusive year-aware components；Finance Lease 已 embedded 且只计入一次，Operating Lease V1 排除
 
 ## 下一任务
 1. 构建最小 data-ingestion prototype。
@@ -25,7 +27,7 @@
 
 ## 待验证问题
 - `interest_expense` 不同 economic concepts 与跨年 tag 切换
-- CL `short_term_debt` 和 `total_debt_for_valuation` 的逐项 reconciliation
+- Finance Lease current/noncurrent split 未单独披露，保持 `unavailable`
 - D&A consistency
 - quarterly duration-context parsing 的真实 CL 季度案例
 - Operating Lease-heavy 行业未来的 lease-adjusted valuation

@@ -41,6 +41,9 @@ Canonical mapping 统一的是**经济含义**，不是报表科目名称。不�
 允许的 `validation_status`：
 - `candidate`：完成可得性检查，但尚未完成经济含义 reconciliation
 - `validated`：已与正式报表披露完成核对
+- `direct_validated`：公司直接披露值已确认符合 canonical economic definition
+- `derived_validated`：互斥组成项经确定性计算并与正式披露 reconciliation 通过
+- `unavailable`：所需字段未单独披露或无法可靠取得
 - `unresolved`：存在缺失、冲突或口径问题
 - `rejected`：已确认不符合 canonical economic definition
 - `not_applicable`：该字段不属于当前数据源或公司场景
@@ -95,6 +98,21 @@ Canonical mapping 统一的是**经济含义**，不是报表科目名称。不�
 - Operating Lease 在 V1 采用路线 A：不计入 `total_debt_for_valuation`。
 - 对 Operating Lease-heavy 行业，V1 口径可能造成 Enterprise Value 和可比指标失真；未来需要评估 lease-adjusted valuation，当前不静默调整。
 - `short_term_debt`、`long_term_debt`、Finance Lease 与最终 `total_debt_for_valuation` 必须完成报表 reconciliation，不能仅凭一个聚合 tag 直接认定通过。
+
+### CL 2021–2025 validated Debt mapping
+
+- `notes_and_loans_payable`：2021–2023 使用 `us-gaap:ShortTermBankLoansAndNotesPayable`；2024–2025 使用更细粒度的 `us-gaap:NotesAndLoansPayableCurrent`。
+- `current_portion_of_long_term_debt`：`us-gaap:LongTermDebtCurrent`。
+- `long_term_debt`：`us-gaap:LongTermDebtNoncurrent`。
+- `long_term_debt_including_current`：`us-gaap:LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities`。
+- `finance_lease_liabilities_total` 在 Debt footnote 单独保存；其 current/noncurrent split 未单独披露，保持 `unavailable`。
+- `operating_lease_liabilities_current` 与 `operating_lease_liabilities_noncurrent` 单独保存，但不进入 V1 `total_debt_for_valuation`。
+
+CL 的 `long_term_debt_including_current` 已包含 Finance Lease，因此：
+
+`total_debt_for_valuation = notes_and_loans_payable + long_term_debt_including_current`
+
+不得再次加 `finance_lease_liabilities_total`。该 year-aware formula 在 2021–2025 与 company-reported Total Debt 逐年差异为 0，标记为 `derived_validated`；company-reported Total Debt 标记为 `direct_validated`。证据见 `docs/validation/CL_DEBT_RECONCILIATION.md`。
 
 ## Interest economic concepts
 
