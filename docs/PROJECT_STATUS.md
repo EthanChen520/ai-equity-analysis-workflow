@@ -41,10 +41,13 @@ V1 production financial-data ingestion layer、Financial Metric Engine 与 Core 
 - Peer median 只使用 PG / CHD / CLX 的 available values；unavailable 不进入 median 或 rank。CL 不进入自己的 peer median。
 - 输出 shared peer median、CL vs peer median、数值降序 rank 与 percentile；rank 不表达 good / bad。
 - 本地人工审核文件为 `outputs/CL_PEER_COMPARISON_SAMPLE.csv`，包含 4 tickers × 19 metrics = 76 rows；`outputs/` 由 Git ignore。
-- 2026-08-14 live run 的 actual market date 均为 2026-08-13。Coverage：CL 19/19、PG 19/19、CHD 15/19、CLX 1/19。
-- CHD SimFin quarterly `Short Term Debt` 缺失，因此 ROIC、Net Debt / EBITDA、EV / EBITDA 与 EV / Sales 保持 unavailable；不将缺失 debt 当作零。
-- CLX SimFin PL / CF 缺少 FY2025 Q4 standalone quarter，latest quarters 不连续，因此无法构造 TTM；仅 Latest FY Interest Coverage available，period 为 2024-06-30。
-- 当前 test suite 包含 30 个离线 tests 和 6 个 opt-in provider live tests；Core Peer live sample 已实际生成。
+- 增加 FY→Q4 pragmatic derivation：当同 fiscal year 的 annual FY 与 standalone Q1/Q2/Q3 完整、Q4 缺失时，仅对批准的 additive PL / CF flow fields 与 CapEx 执行 `Q4 = FY - Q1 - Q2 - Q3`；record 使用 `source = derived_from_provider`、`status = derived`。Balance Sheet、EPS 与 weighted shares 不适用。
+- 增加 CHD-specific quarterly `short_term_debt = 0` assumption，record 使用 `status = assumed_zero`；不影响其他 ticker、field、annual period 或尚未报告季度。
+- CHD live SimFin payload 已验证 assumption 生效，恢复 ROIC、Net Debt / EBITDA、EV / EBITDA 与 EV / Sales。2026-08-14 sample coverage 更新为 19/19。
+- CLX live SimFin payload 不仅缺少 FY2025 Q4 standalone PL / CF，也缺少 FY2025 annual PL / CF，因此不满足 FY→Q4 derivation 前提；未恢复 TTM metrics，coverage 仍为 1/19，仅 Latest FY Interest Coverage available（period 2024-06-30）。
+- 更新后的 Core Peer coverage：CL 19/19、PG 19/19、CHD 19/19、CLX 1/19；actual market date 均为 2026-08-13。
+- Alpha Vantage 在 full live rerun 时触发 free-tier quota；sample 使用同一 target date 的既有成功 provider run，并以当前 SimFin live calculation 刷新 CHD 四个 restored metrics 及所有受影响的 median/rank。未用其他 provider 或估算 CLX。
+- 当前 test suite 包含 35 个离线 tests 和 7 个 opt-in provider live tests。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。

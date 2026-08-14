@@ -49,6 +49,7 @@ BALANCE_FIELDS = frozenset(
 )
 SNAPSHOT_FIELDS = (*sorted(FLOW_FIELDS), *sorted(BALANCE_FIELDS), "interest_expense")
 QUARTER_ORDER = {"Q1": 1, "Q2": 2, "Q3": 3, "Q4": 4}
+USABLE_RECORD_STATUSES = frozenset({"available", "derived", "assumed_zero"})
 METRIC_CSV_COLUMNS = (
     "ticker",
     "result_type",
@@ -265,7 +266,7 @@ class FinancialMetricEngine:
         values = {
             field: (
                 indexed[field].value
-                if field in indexed and indexed[field].status == "available"
+                if field in indexed and indexed[field].status in USABLE_RECORD_STATUSES
                 else None
             )
             for field in SNAPSHOT_FIELDS

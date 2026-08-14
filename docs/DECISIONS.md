@@ -22,6 +22,10 @@ SEC fundamentals reconstruction / Company Facts / XBRL normalization 不再属�
 
 Structured provider 数据缺失、异常或口径不可靠时，系统标记 `unavailable` / warning，由 Human 决定是否进一步调查；V1 不自动回 SEC 重建 accounting data。
 
+### D025 — Pragmatic provider edge-case rules
+
+V1 允许两个显式、deterministic 例外：当同一 fiscal year 的 annual FY 与 standalone Q1/Q2/Q3 均完整、Q4 standalone 缺失时，对批准的 additive PL / CF flow fields 使用 `Q4 = FY - Q1 - Q2 - Q3`，记录为 `source = derived_from_provider`、`status = derived`；不得用于 Balance Sheet instant fields、EPS 或 weighted shares。CHD quarterly `short_term_debt` 缺失且该季度确有 provider observation 时按 company-specific assumption 记为 0，`status = assumed_zero`；不得推广至其他 ticker、field 或 annual period。
+
 ## 仍然生效的产品与分析决策
 
 ### D001 — Market

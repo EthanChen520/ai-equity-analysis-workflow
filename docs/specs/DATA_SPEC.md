@@ -105,6 +105,9 @@ V1 不实现：
 - Unified output 使用 long format。每条 observation 包含 `field`、`value`，以及仅以下必要 metadata：`ticker`、`period`、`fiscal_year`、`fiscal_quarter`、`frequency`、`source`、`status`。
 - Annual 与 quarterly observations 不得混用。
 - Provider 已返回 standalone quarter 时直接保留；不得再次进行 YTD subtraction。
+- 若 annual FY 与 standalone Q1/Q2/Q3 完整而 Q4 standalone 缺失，批准的 additive flow fields 可按 `Q4 = FY - Q1 - Q2 - Q3` 机械推导。当前范围为 `revenue`、`gross_profit`、`operating_income`、`pretax_income`、`net_income`、`income_tax`、`cfo`、`depreciation_and_amortization` 与 `capex`；结果使用 `source = derived_from_provider`、`status = derived`。
+- FY→Q4 derivation 不适用于 Balance Sheet instant fields、`diluted_eps`、`basic_shares` 或 `diluted_shares`。
+- CHD quarterly `short_term_debt` 缺失且季度 observation 已存在时，V1 company-specific assumption 为 0，`status = assumed_zero`。该规则不得用于其他 ticker、其他 field、annual period 或尚未报告的季度。
 - 若 quarterly period semantics 无法确定，标记 `unavailable` / warning，不做推断。
 - `shares_outstanding` 使用真实 observation date，`frequency = instant`，不伪装成 annual/quarterly observation；请求期间内 observations 之外额外保留 provider 最新 observation。
 - `close` 与 `adjusted_close` 使用 `frequency = daily`，不填充 fiscal metadata。
@@ -116,6 +119,8 @@ Structured data 必须区分：
 - `available`：字段存在，period / unit / economic meaning 足以支持批准用途
 - `unavailable`：字段缺失或批准的 provider/fallback 不覆盖该用途
 - `warning`：字段存在，但存在 freshness、coverage、period 或口径风险，必须向 Human 暴露
+- `derived`：由同一 provider 的 FY 与 standalone Q1/Q2/Q3 通过批准公式机械推导
+- `assumed_zero`：仅用于明确记录的 company-specific zero assumption
 
 缺失或异常数据不得由 LLM 编造、数值插补或从 net/gross 等不同经济口径推断。Human 可决定是否进行独立调查，但该调查不是 automated structured-data pipeline 的一部分。
 

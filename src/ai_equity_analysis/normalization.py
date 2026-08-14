@@ -26,6 +26,19 @@ SIMFIN_FIELD_MAP: dict[str, tuple[str, str]] = {
     "cfo": ("CF", "Cash from Operating Activities"),
     "depreciation_and_amortization": ("CF", "Depreciation & Amortization"),
 }
+ADDITIVE_FLOW_FIELDS = frozenset(
+    {
+        "revenue",
+        "gross_profit",
+        "operating_income",
+        "pretax_income",
+        "net_income",
+        "income_tax",
+        "cfo",
+        "depreciation_and_amortization",
+        "capex",
+    }
+)
 
 
 def _number(value: Any) -> int | float | None:
@@ -92,6 +105,7 @@ def _record(
     frequency: str,
     source: str,
     force_unavailable: bool = False,
+    status: str | None = None,
 ) -> FinancialRecord:
     parsed = None if force_unavailable else _number(value)
     return FinancialRecord(
@@ -103,7 +117,7 @@ def _record(
         fiscal_quarter=fiscal_quarter,
         frequency=frequency,
         source=source,
-        status="available" if parsed is not None else "unavailable",
+        status=status or ("available" if parsed is not None else "unavailable"),
     )
 
 
@@ -160,6 +174,8 @@ class FinancialDataNormalizer:
                     )
                 )
 
+        records = self._apply_pragmatic_rules(records, normalized_ticker, years)
+
         valid_common_shares = [
             item
             for item in simfin_common_shares
@@ -206,6 +222,76 @@ class FinancialDataNormalizer:
         for price_ticker, payload in (prices_by_ticker or {}).items():
             records.extend(self._price_records(normalize_ticker(price_ticker), payload))
         return sort_records(records)
+
+    @staticmethod
+    def _apply_pragmatic_rules(
+        records: list[FinancialRecord], ticker: str, years: Sequence[int]
+    ) -> list[FinancialRecord]:
+        """应用已批准的 Q4 derivation 与 CHD debt assumption。"""
+        indexed = {
+            (record.fiscal_year, record.fiscal_quarter, record.frequency, record.field): index
+            for index, record in enumerate(records)
+        }
+        for year in years:
+            for field in ADDITIVE_FLOW_FIELDS:
+                annual_index = indexed.get((year, None, "annual", field))
+                q4_index = indexed.get((year, "Q4", "quarterly", field))
+                quarter_indexes = [
+                    indexed.get((year, quarter, "quarterly", field))
+                    for quarter in ("Q1", "Q2", "Q3")
+                ]
+                if annual_index is None or q4_index is None or any(
+                    index is None for index in quarter_indexes
+                ):
+                    continue
+                annual = records[annual_index]
+                q4 = records[q4_index]
+                quarters = [records[index] for index in quarter_indexes if index is not None]
+                if (
+                    annual.status != "available"
+                    or annual.value is None
+                    or q4.status != "unavailable"
+                    or not all(
+                        quarter.status == "available" and quarter.value is not None
+                        for quarter in quarters
+                    )
+                ):
+                    continue
+                derived_value = float(annual.value) - sum(
+                    float(quarter.value) for quarter in quarters if quarter.value is not None
+                )
+                records[q4_index] = _record(
+                    ticker=ticker,
+                    field=field,
+                    value=derived_value,
+                    period=q4.period or annual.period,
+                    fiscal_year=year,
+                    fiscal_quarter="Q4",
+                    frequency="quarterly",
+                    source="derived_from_provider",
+                    status="derived",
+                )
+
+        if ticker == "CHD":
+            for index, record in enumerate(records):
+                if (
+                    record.frequency == "quarterly"
+                    and record.field == "short_term_debt"
+                    and record.status == "unavailable"
+                    and record.period is not None
+                ):
+                    records[index] = _record(
+                        ticker=ticker,
+                        field="short_term_debt",
+                        value=0,
+                        period=record.period,
+                        fiscal_year=record.fiscal_year,
+                        fiscal_quarter=record.fiscal_quarter,
+                        frequency="quarterly",
+                        source="simfin",
+                        status="assumed_zero",
+                    )
+        return records
 
     def _period_records(
         self,

@@ -35,8 +35,10 @@ MARKET_FIELDS = ("close", "adjusted_close")
 ALL_FIELDS = frozenset((*CORE_FINANCIAL_FIELDS, *MARKET_FIELDS))
 PERIODIC_FIELDS = tuple(field for field in CORE_FINANCIAL_FIELDS if field != "shares_outstanding")
 ALLOWED_FREQUENCIES = frozenset({"annual", "quarterly", "instant", "daily"})
-ALLOWED_SOURCES = frozenset({"simfin", "alpha_vantage"})
-ALLOWED_STATUSES = frozenset({"available", "unavailable", "warning"})
+ALLOWED_SOURCES = frozenset({"simfin", "alpha_vantage", "derived_from_provider"})
+ALLOWED_STATUSES = frozenset(
+    {"available", "unavailable", "warning", "derived", "assumed_zero"}
+)
 _TICKER_PATTERN = re.compile(r"^[A-Z0-9.-]+$")
 
 
@@ -89,6 +91,12 @@ class FinancialRecord:
             raise ValueError("Available records require a value")
         if self.status == "unavailable" and self.value is not None:
             raise ValueError("Unavailable records cannot have a value")
+        if self.status == "derived" and (
+            self.source != "derived_from_provider" or self.value is None
+        ):
+            raise ValueError("Derived records require derived_from_provider and a value")
+        if self.status == "assumed_zero" and self.value != 0:
+            raise ValueError("Assumed-zero records require a zero value")
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)

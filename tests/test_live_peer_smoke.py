@@ -61,6 +61,19 @@ class CorePeerLiveSmokeTests(unittest.TestCase):
             self.assertIsNotNone(ttm.period)
             self.assertIsNotNone(valuation.period)
 
+    def test_pragmatic_rules_restore_chd_coverage(self) -> None:
+        available = {
+            ticker: sum(
+                row.ticker == ticker and row.status == "available"
+                for row in self.comparison.rows
+            )
+            for ticker in CORE_PEER_GROUP
+        }
+        self.assertEqual(19, available["CL"])
+        self.assertEqual(19, available["PG"])
+        self.assertEqual(19, available["CHD"])
+        self.assertGreaterEqual(available["CLX"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
