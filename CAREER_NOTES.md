@@ -1,0 +1,79 @@
+# Career Notes
+
+Purpose: preserve project decisions, problems solved, and AI-native engineering lessons that may later support resumes and interviews.
+
+## Current high-value stories
+
+### 1. Rebuilt a real financial-analysis workflow instead of creating a generic AI report generator
+Problem:
+Traditional company analysis contains repetitive collection, calculation, document search, and explanation work.
+
+Decision:
+Redesign the workflow around deterministic code, evidence-constrained AI reasoning, and human review.
+
+Interview value:
+Shows business understanding plus workflow redesign, not keyword-level AI usage.
+
+### 2. Designed explicit Code / AI / Human boundaries
+Decision:
+- Code calculates facts and rules.
+- AI investigates, explains, and proposes assumptions.
+- Human owns assumptions and final judgment.
+
+Interview value:
+Demonstrates understanding of where LLMs are useful and where deterministic systems are safer.
+
+### 3. Reduced Agent token / context waste
+Problem:
+Repeatedly giving Codex the full project history wastes tokens and increases distraction.
+
+Decision:
+Use a short `AGENTS.md`, `PROJECT_STATUS.md`, and task-specific specification files.
+Agents read only the minimum context needed for the task.
+
+Interview value:
+Shows practical AI-agent cost control, context engineering, and execution-boundary design.
+
+### 4. Prioritized data completeness over recency
+Decision:
+Prefer complete, consistent historical periods over the newest but partially missing period.
+
+Interview value:
+Shows financial-data quality judgment rather than API-driven feature chasing.
+
+### 5. Avoided misleading ROE / Debt-to-Equity metrics
+Observation:
+Mature US companies can have heavily reduced book equity because of cumulative buybacks.
+
+Decision:
+Use ROIC and leverage metrics such as Net Debt / EBITDA as more useful universal core measures.
+
+Interview value:
+Shows ability to challenge mechanically applied financial ratios.
+
+### 6. Identified SEC quarterly cash-flow duration risk
+Problem:
+10-Q cash-flow values may be YTD rather than standalone-quarter figures.
+
+Decision:
+Explicitly reconstruct Q2/Q3/Q4 standalone values using duration-aware rules.
+
+Interview value:
+Concrete example of preventing silent financial-data errors.
+
+### 7. Kept DCF reasoning separate from DCF mathematics
+Decision:
+AI proposes evidence-backed assumptions; humans may override; code performs all valuation mathematics.
+
+Interview value:
+Strong Human-in-the-loop design example.
+
+### 8. Considered market-data licensing in system architecture
+Problem:
+A free API may still restrict redistribution/display.
+
+Decision:
+Separate runtime data access from what is committed or publicly deployed.
+
+Interview value:
+Shows awareness of production constraints beyond coding.
