@@ -92,14 +92,14 @@ class PeerComparisonTests(unittest.TestCase):
     def test_multi_ticker_ingestion_execution(self) -> None:
         ingestion = StubBatchIngestion()
         records = ingestion.fetch_many(
-            ["cl", "PG", "clx"],
+            ["cl", "PG", "kvue"],
             start_year=2024,
             end_year=2026,
             benchmark_ticker="SPY",
         )
-        self.assertEqual({"CL", "PG", "CLX"}, {record.ticker for record in records})
+        self.assertEqual({"CL", "PG", "KVUE"}, {record.ticker for record in records})
         self.assertEqual(
-            [("CL", "SPY"), ("PG", None), ("CLX", None)],
+            [("CL", "SPY"), ("PG", None), ("KVUE", None)],
             ingestion.calls,
         )
 
@@ -108,7 +108,7 @@ class PeerComparisonTests(unittest.TestCase):
             report("CL", 100.0, "2025-12-31"),
             report("PG", 1.0, "2025-12-31"),
             report("CHD", None, "2025-12-31"),
-            report("CLX", 3.0, "2025-12-31"),
+            report("KVUE", 3.0, "2025-12-31"),
         )
         comparison = self.engine.calculate(
             reports,
@@ -138,7 +138,7 @@ class PeerComparisonTests(unittest.TestCase):
                 report("CL", 0.05, "2026-03-31"),
                 report("PG", 0.04, "2026-06-30"),
                 report("CHD", 0.03, "2026-03-31"),
-                report("CLX", 0.02, "2026-04-30"),
+                report("KVUE", 0.02, "2026-04-30"),
             ),
             target_market_date="2026-07-01",
         )
@@ -176,7 +176,7 @@ class PeerComparisonTests(unittest.TestCase):
 
     def test_output_contains_only_defined_comparison_metrics(self) -> None:
         comparison = self.engine.calculate(
-            tuple(report(ticker, 0.05, "2025-12-31") for ticker in ("CL", "PG", "CHD", "CLX")),
+            tuple(report(ticker, 0.05, "2025-12-31") for ticker in ("CL", "PG", "CHD", "KVUE")),
             target_market_date="2026-01-10",
         )
         self.assertEqual(len(COMPARISON_METRICS) * 4, len(comparison.rows))

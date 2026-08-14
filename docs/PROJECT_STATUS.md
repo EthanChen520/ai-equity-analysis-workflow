@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer、Financial Metric Engine 与 Core Peer Comparison Engine 已完成。系统可以批量处理 ticker，生成 annual、latest four standalone quarters TTM、current valuation snapshot，并比较已确定的 CL / PG / CHD / CLX Core Peer Group。Reference peers、anomaly detection、DCF、Dashboard 与 AI Research 尚未开始。
+V1 production financial-data ingestion layer、Financial Metric Engine 与 Core Peer Comparison Engine 已完成。系统可以批量处理 ticker，生成 annual、latest four standalone quarters TTM、current valuation snapshot，并比较最终确认的 CL / PG / CHD / KVUE quantitative Core Peer Group。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；anomaly detection、DCF、Dashboard 与 AI Research 尚未开始。
 
 ## 当前正式架构
 
@@ -38,16 +38,18 @@ V1 production financial-data ingestion layer、Financial Metric Engine 与 Core 
 - 实现 Core Peer Comparison：Current comparison 使用各公司 latest available TTM，不使用不同 fiscal-year label 直接比较。
 - Valuation 使用共同 target market date；目标日无交易时选择最近前一可用交易日，并在输出中同时保留 target / actual market date。
 - 比较 14 个 TTM operating metrics（排除 TTM Interest Coverage）、4 个 current valuation metrics，并单独输出 Latest FY Interest Coverage。
-- Peer median 只使用 PG / CHD / CLX 的 available values；unavailable 不进入 median 或 rank。CL 不进入自己的 peer median。
+- Peer median 只使用 PG / CHD / KVUE 的 available values；unavailable 不进入 median 或 rank。CL 不进入自己的 peer median。
 - 输出 shared peer median、CL vs peer median、数值降序 rank 与 percentile；rank 不表达 good / bad。
 - 本地人工审核文件为 `outputs/CL_PEER_COMPARISON_SAMPLE.csv`，包含 4 tickers × 19 metrics = 76 rows；`outputs/` 由 Git ignore。
 - 增加 FY→Q4 pragmatic derivation：当同 fiscal year 的 annual FY 与 standalone Q1/Q2/Q3 完整、Q4 缺失时，仅对批准的 additive PL / CF flow fields 与 CapEx 执行 `Q4 = FY - Q1 - Q2 - Q3`；record 使用 `source = derived_from_provider`、`status = derived`。Balance Sheet、EPS 与 weighted shares 不适用。
 - 增加 CHD-specific quarterly `short_term_debt = 0` assumption，record 使用 `status = assumed_zero`；不影响其他 ticker、field、annual period 或尚未报告季度。
 - CHD live SimFin payload 已验证 assumption 生效，恢复 ROIC、Net Debt / EBITDA、EV / EBITDA 与 EV / Sales。2026-08-14 sample coverage 更新为 19/19。
 - CLX live SimFin payload 不仅缺少 FY2025 Q4 standalone PL / CF，也缺少 FY2025 annual PL / CF，因此不满足 FY→Q4 derivation 前提；未恢复 TTM metrics，coverage 仍为 1/19，仅 Latest FY Interest Coverage available（period 2024-06-30）。
-- 更新后的 Core Peer coverage：CL 19/19、PG 19/19、CHD 19/19、CLX 1/19；actual market date 均为 2026-08-13。
-- Alpha Vantage 在 full live rerun 时触发 free-tier quota；sample 使用同一 target date 的既有成功 provider run，并以当前 SimFin live calculation 刷新 CHD 四个 restored metrics 及所有受影响的 median/rank。未用其他 provider 或估算 CLX。
 - 当前 test suite 包含 35 个离线 tests 和 7 个 opt-in provider live tests。
+- 完成 KVUE / KMB final peer evaluation。KVUE 在 Alpha Vantage quota 暂不可用时仍有 15/19：latest TTM 2026-06-30、actual market date 2026-08-13；缺少的 `fcf_growth`、`fcf_margin`、`fcf_yield` 与 Latest FY Interest Coverage 均依赖当前不可调用的 approved fallback。
+- KMB 为 0/19：actual market date 2026-08-13，但 latest TTM unavailable。SimFin PL 缺少 FY2025 Q4 / annual 与 2026 Q2，季度序列不连续；未增加特殊修复。
+- 最终 quantitative Core Peers 为 PG / CHD / KVUE；Reference Peers 为 CLX / KMB。KVUE 的 Oral Care、consumer health 与 skin/personal care overlap 高于 KMB；KMB 同时处于 IFP transaction 与 pending KVUE acquisition 的 portfolio transition。
+- `outputs/CL_PEER_COMPARISON_SAMPLE.csv` 已按 PG / CHD / KVUE 重算 76 rows；coverage 为 CL 19/19、PG 19/19、CHD 19/19、KVUE 15/19，market date 均为 2026-08-13。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -56,7 +58,7 @@ V1 production financial-data ingestion layer、Financial Metric Engine 与 Core 
 ## 当前边界
 
 - Production layer 当前包含 data retrieval、normalization、derived fundamentals、19 core metrics、TTM construction、current valuation、Core Peer Comparison 与 CSV output。
-- Peer scope 仅限 CL / PG / CHD / CLX Core Peer Group；不实现 Reference peers。
+- Quantitative peer scope 仅限 CL / PG / CHD / KVUE；CLX / KMB 是 Reference Peers，本阶段不进入计算。
 - 不开发 anomaly detection、DCF、Dashboard 或 AI Research。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。

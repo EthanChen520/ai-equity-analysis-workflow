@@ -72,7 +72,7 @@ class CorePeerLiveSmokeTests(unittest.TestCase):
         self.assertEqual(19, available["CL"])
         self.assertEqual(19, available["PG"])
         self.assertEqual(19, available["CHD"])
-        self.assertGreaterEqual(available["CLX"], 1)
+        self.assertGreaterEqual(available["KVUE"], 15)
 
 
 if __name__ == "__main__":

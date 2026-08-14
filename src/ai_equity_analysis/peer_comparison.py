@@ -16,9 +16,9 @@ from .metric_formulas import HISTORICAL_METRICS, VALUATION_METRICS
 from .records import normalize_ticker
 
 
-CORE_PEER_GROUP = ("CL", "PG", "CHD", "CLX")
+CORE_PEER_GROUP = ("CL", "PG", "CHD", "KVUE")
 SUBJECT_TICKER = "CL"
-PEER_TICKERS = ("PG", "CHD", "CLX")
+PEER_TICKERS = ("PG", "CHD", "KVUE")
 TTM_COMPARISON_METRICS = tuple(
     name for name in HISTORICAL_METRICS if name != "interest_coverage"
 ) + VALUATION_METRICS
