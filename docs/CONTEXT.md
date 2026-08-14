@@ -53,7 +53,7 @@ Target history:
 ## Context-efficiency rule
 Codex/agents should read only:
 1. `AGENTS.md`
-2. `PROJECT_STATUS.md`
-3. The task-specific spec file
+2. `docs/PROJECT_STATUS.md`
+3. `docs/specs/` 中与任务直接相关的 specification
 
 Do not read the whole repository by default.

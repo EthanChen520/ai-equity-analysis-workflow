@@ -8,7 +8,7 @@
 3. Diluted EPS Growth = EPS_t / EPS_(t-1) - 1
 4. FCF Growth = FCF_t / FCF_(t-1) - 1
 
-If the base period is <= 0 or there is a sign change, show **N/M** and absolute change instead of a percentage.
+当 base period <= 0 或发生符号变化时，显示 **N/M** 和 absolute change，不显示百分比。
 
 ### Profitability
 5. Gross Margin = Gross Profit / Revenue
@@ -18,13 +18,9 @@ If the base period is <= 0 or there is a sign change, show **N/M** and absolute 
 
 NOPAT = Operating Income × (1 - Effective Tax Rate)
 
-Invested Capital =
-Total Assets
-- Cash & Cash Equivalents
-- Non-interest-bearing Current Liabilities
+Invested Capital = Total Assets - Cash & Cash Equivalents - Non-interest-bearing Current Liabilities
 
-Non-interest-bearing Current Liabilities =
-Current Liabilities - Short-term Interest-bearing Debt
+Non-interest-bearing Current Liabilities = Current Liabilities - Short-term Interest-bearing Debt
 
 ### Cash flow
 9. CFO Margin = CFO / Revenue
@@ -34,13 +30,15 @@ Current Liabilities - Short-term Interest-bearing Debt
 FCF = CFO - CapEx
 
 ### Solvency / liquidity
-12. Net Debt / EBITDA = (Interest-bearing Debt - Cash) / EBITDA
-13. Interest Coverage = EBIT / Interest Expense
+12. Net Debt / EBITDA = (`total_debt_for_valuation` - Cash) / EBITDA
+13. Interest Coverage = EBIT / validated gross interest-expense concept
 14. Current Ratio = Current Assets / Current Liabilities
+
+Interest Coverage 不使用简单 net interest line。gross interest expense、interest income、capitalized interest、Finance Lease interest 和其他 filing-specific concepts 必须分别保留；只有 denominator 的经济定义和 data lineage 验证完成后才计算，否则结果保持 unavailable。
 
 EBITDA = Operating Income + D&A
 
-If D&A is unreliable or missing, EBITDA-based metrics become unavailable; do not estimate with AI.
+如果 D&A 不可靠或缺失，EBITDA-based metrics 保持 unavailable，不使用 AI 估算。
 
 ### Efficiency
 15. Asset Turnover = Revenue / Average Total Assets
@@ -57,9 +55,9 @@ If D&A is unreliable or missing, EBITDA-based metrics become unavailable; do not
 22. Dividends / FCF
 23. Net Share Repurchases / FCF
 
-Optional metrics should only appear when economically meaningful.
+Optional metrics 仅在具有经济意义时展示。
 
-## Required absolute financial values
+## 必需的 absolute financial values
 - Revenue
 - Gross Profit
 - Operating Income
@@ -71,21 +69,17 @@ Optional metrics should only appear when economically meaningful.
 - Total Debt
 
 ## Quarterly handling
-Income statement:
-- standalone quarter where available
 
-Balance sheet:
-- period-end values
-
-Cash flow:
+Income statement 使用 standalone quarter（如可得）；Balance sheet 使用 period-end values；Cash flow 使用：
 - Q1 = three-month filing
 - Q2 standalone = H1 YTD - Q1
 - Q3 standalone = 9M YTD - H1 YTD
 - Q4 standalone = FY - 9M YTD
 
-Cash-flow ratios should emphasize Annual + TTM when that produces more stable interpretation.
+当 Annual + TTM 能提供更稳定解释时，cash-flow ratios 优先采用该视角。
 
-## Excluded as universal core metrics
+## 不作为通用 core metrics
 - ROE
 - Debt / Equity
-Reason: mature companies with large cumulative buybacks can have extremely low or distorted book equity.
+
+原因：成熟公司累计大量 buybacks 后，book equity 可能很低或严重失真。

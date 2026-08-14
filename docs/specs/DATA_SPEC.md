@@ -1,0 +1,125 @@
+# Data Specification — V1
+
+## 数据源层级
+
+### Fundamentals、filings 与 events
+主要数据源：SEC EDGAR / XBRL。
+
+优先访问路径：
+1. SEC Company Facts / submissions API
+2. Filing-level Inline XBRL fallback
+3. Canonical field mapping
+4. 缺失或含义不明确的值保持缺失，直至完成核验
+
+### Market data
+运行时数据源：Tiingo，用于公司与 peers 的 daily prices、SPY benchmark prices，以及必要时的 volume。
+
+不得提交 API keys 或受许可限制的 raw market-data caches。
+
+## 完整性要求
+目标为至少 5 个年度期间，并在可行时取得至少 8–12 个季度。数据质量优先级为 Completeness、Consistency、Programmability、Reliability / officialness、Recency。
+
+## Canonical mapping 原则
+
+Canonical mapping 统一的是**经济含义**，不是报表科目名称。不同公司或不同年份可能对同一经济项目使用不同的财报科目名称、XBRL tags 或 company-specific extensions。
+
+字段映射必须综合判断：
+- economic definition
+- financial statement location
+- XBRL concept
+- period/context
+- unit
+- historical continuity
+- reconciliation with the reported financial statement
+
+允许 company-specific mapping 和 year-aware mapping。禁止仅因科目名称或 tag 名相似，就自动认定其经济含义相同。不同 tag 的重叠期间数值不一致时，必须保留差异并继续核验，不得静默拼接。
+
+## Data lineage 与 validation status
+
+每条 canonical mapping 必须保留 company / CIK、filing form、accession、filed date、source URL 或 SEC filing locator、原始 namespace / XBRL tag / company-specific extension、period/context、unit、原始值、mapping rule 及版本、reconciliation evidence 和 `validation_status`。
+
+允许的 `validation_status`：
+- `candidate`：完成可得性检查，但尚未完成经济含义 reconciliation
+- `validated`：已与正式报表披露完成核对
+- `unresolved`：存在缺失、冲突或口径问题
+- `rejected`：已确认不符合 canonical economic definition
+- `not_applicable`：该字段不属于当前数据源或公司场景
+
+## Canonical raw fields
+
+### Income statement
+- revenue
+- cost_of_revenue
+- gross_profit
+- operating_income
+- interest_expense
+- pretax_income
+- income_tax
+- net_income
+- diluted_eps
+
+### Balance sheet
+- cash_and_equivalents
+- accounts_receivable
+- inventory
+- current_assets
+- total_assets
+- current_liabilities
+- short_term_debt
+- long_term_debt
+- total_debt
+- current_shares_outstanding
+
+### Cash flow
+- cash_from_operations
+- capex
+- depreciation_and_amortization
+- dividends_paid
+- share_repurchases
+
+### Market
+- raw_close
+- adjusted_close
+- volume
+- benchmark_adjusted_close
+
+## Shares 使用口径
+
+- `valuation_shares = current_shares_outstanding`。
+- `current_shares_outstanding` 必须保留 observation date；不得把 10-K cover-page date 静默改写为 fiscal year-end。
+- `diluted_weighted_average_shares` 仅用于 EPS 类分析，不用于 valuation per-share denominator。
+
+## Debt 与 lease 使用口径
+
+- `total_debt_for_valuation` 包含 interest-bearing debt 和 Finance Lease。
+- Operating Lease 在 V1 采用路线 A：不计入 `total_debt_for_valuation`。
+- 对 Operating Lease-heavy 行业，V1 口径可能造成 Enterprise Value 和可比指标失真；未来需要评估 lease-adjusted valuation，当前不静默调整。
+- `short_term_debt`、`long_term_debt`、Finance Lease 与最终 `total_debt_for_valuation` 必须完成报表 reconciliation，不能仅凭一个聚合 tag 直接认定通过。
+
+## Interest economic concepts
+
+Interest Coverage 不使用简单的 net interest line。系统必须保留并区分 gross interest expense、interest income、capitalized interest、Finance Lease interest 和 filing 中实际使用的其他 interest economic concepts。具体 numerator 和 denominator 在计算前必须具有已验证的定义和 data lineage。
+
+## Evidence pool
+
+优先级为 10-K、10-Q、8-K、filing exhibits（尤其是 earnings releases）。重点证据区域包括 MD&A、Results of Operations、Risk Factors、segment discussion、guidance、restructuring、acquisitions / divestitures、impairments、financing events 和 management changes。
+
+## Quarterly cash-flow 规则
+
+SEC cash-flow statements 可能采用 cumulative YTD。系统必须先识别 duration context，再将数值解释为 standalone quarter：
+- Q1 = three-month filing
+- Q2 standalone = H1 YTD - Q1
+- Q3 standalone = 9M YTD - H1 YTD
+- Q4 standalone = FY - 9M YTD
+
+未完成 duration 和 comparative-column 核验时保持 `unresolved`。
+
+## 缺失数据规则
+
+除非存在确定性且已记录的 derivation rule，不得使用 LLM 编造或数值插补缺失 filing fact。
+
+## Industry 与 peers
+
+- SEC SIC 可作为基础分类参考。
+- V1 peer group 由人工确认。
+- 不得仅依赖 SIC 判断 comparable companies。

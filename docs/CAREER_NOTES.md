@@ -28,7 +28,7 @@ Problem:
 Repeatedly giving Codex the full project history wastes tokens and increases distraction.
 
 Decision:
-Use a short `AGENTS.md`, `PROJECT_STATUS.md`, and task-specific specification files.
+Use a short `AGENTS.md`, `docs/PROJECT_STATUS.md`, and task-specific files in `docs/specs/`.
 Agents read only the minimum context needed for the task.
 
 Interview value:
@@ -83,3 +83,11 @@ Decision:
 - 业务需求、架构和方案优先在高层交互中确定，Coding Agent 不重复已经完成的业务方案设计。
 - Codex 只读取当前任务所需的最小规范和代码上下文，Agent token 主要用于真实代码读取、实现、测试和修复。
 - 该设计降低重复推理和上下文 token 消耗，同时减少 Agent 偏离已确认需求的概率。
+
+### 10. 在项目早期建立分层 repo information architecture
+Decision:
+将项目说明、specifications、validation reports、financial data cases、源码、测试和数据目录分层组织，降低 Agent 定位与读取上下文的成本，并减少项目扩张后的结构混乱。
+
+### 11. 以经济含义为核心标准化财务数据
+Decision:
+Canonical mapping 不依赖科目或 XBRL tag 名称相似性，而是通过 reconciliation、company-specific mapping 和 year-aware mapping 处理跨公司、跨期的经济口径差异。

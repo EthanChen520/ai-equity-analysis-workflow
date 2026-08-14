@@ -1,9 +1,14 @@
 import unittest
+import sys
+from pathlib import Path
 
-from sec_companyfacts_availability import (
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from ai_equity_analysis.sec_companyfacts_availability import (
     FIELD_SPECS,
     TARGET_YEARS,
     FieldSpec,
+    annual_value_for_accession,
     build_report,
     covered_years,
 )
@@ -47,6 +52,22 @@ class CoveredYearsTests(unittest.TestCase):
             (),
         )
 
+    def test_annual_value_is_selected_by_accession(self):
+        data = fixture([
+            {
+                "form": "10-K", "fp": "FY", "start": "2024-01-01",
+                "end": "2024-12-31", "accn": "wanted", "val": 561_000_000,
+            },
+            {
+                "form": "10-K", "fp": "FY", "start": "2024-01-01",
+                "end": "2024-12-31", "accn": "other", "val": 999,
+            },
+        ])
+        self.assertEqual(
+            annual_value_for_accession(data, "us-gaap:ExampleTag", 2024, "wanted"),
+            561_000_000,
+        )
+
 
 class MappingTests(unittest.TestCase):
     def test_all_data_spec_canonical_fields_are_mapped(self):
@@ -55,7 +76,7 @@ class MappingTests(unittest.TestCase):
             "interest_expense", "pretax_income", "income_tax", "net_income",
             "diluted_eps", "cash_and_equivalents", "accounts_receivable",
             "inventory", "current_assets", "total_assets", "current_liabilities",
-            "short_term_debt", "long_term_debt", "total_debt", "shares_outstanding",
+            "short_term_debt", "long_term_debt", "total_debt", "current_shares_outstanding",
             "cash_from_operations", "capex", "depreciation_and_amortization",
             "dividends_paid", "share_repurchases", "raw_close", "adjusted_close",
             "volume", "benchmark_adjusted_close",
@@ -65,7 +86,13 @@ class MappingTests(unittest.TestCase):
 
     def test_report_does_not_claim_market_fields_are_sec_facts(self):
         report = build_report(fixture([]))
-        self.assertIn("Tiingo field; not in SEC Company Facts", report)
+        self.assertIn("Tiingo field，不属于 SEC Company Facts", report)
+
+    def test_report_keeps_missing_capex_reconciliation_unresolved(self):
+        report = build_report(fixture([]))
+        self.assertIn("| 2021 | 缺失 | 567 |", report)
+        self.assertIn("| 2025 | 缺失 | 564 |", report)
+        self.assertIn("unresolved", report)
 
 
 if __name__ == "__main__":
