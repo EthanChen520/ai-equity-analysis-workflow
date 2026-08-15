@@ -238,6 +238,54 @@ class FinancialMetricEngine:
             for ticker in normalized_tickers
         )
 
+    def calculate_ttm_history(
+        self,
+        records: Sequence[FinancialRecord],
+        *,
+        ticker: str,
+        periods: int = 2,
+    ) -> tuple[MetricResult, ...]:
+        """按同比间隔输出 latest/prior-year TTM metrics，不使用重叠季度比较。"""
+        normalized_ticker = normalize_ticker(ticker)
+        if periods < 1:
+            raise ValueError("periods must be positive")
+        company_records = [record for record in records if record.ticker == normalized_ticker]
+        quarters = self._quarter_snapshots(company_records)
+        results: list[MetricResult] = []
+        for period_offset in range(periods):
+            end = len(quarters) - period_offset * 4
+            start = end - 4
+            if start < 0:
+                break
+            current_window = quarters[start:end]
+            if len(current_window) != 4 or not self._consecutive(current_window):
+                continue
+            current = self._aggregate_ttm(normalized_ticker, current_window)
+
+            growth_base = None
+            growth_start = start - 4
+            if growth_start >= 0:
+                growth_window = quarters[growth_start:start]
+                if len(growth_window) == 4 and self._consecutive(growth_window):
+                    growth_base = self._aggregate_ttm(normalized_ticker, growth_window)
+            average_base = quarters[start - 1] if start >= 1 else None
+            calculations = period_metrics(
+                current.values,
+                growth_base=growth_base.values if growth_base else None,
+                average_base=average_base.values if average_base else None,
+                interest_allowed=False,
+            )
+            results.extend(
+                _result(
+                    current,
+                    result_type="metric",
+                    name=name,
+                    calculation=calculations[name],
+                )
+                for name in HISTORICAL_METRICS
+            )
+        return tuple(results)
+
     @staticmethod
     def _empty_snapshot(ticker: str, year: int | None, frequency: str) -> PeriodSnapshot:
         return PeriodSnapshot(
