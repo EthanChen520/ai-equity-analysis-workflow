@@ -40,6 +40,7 @@ AI 根据 historical margins、current margins、cost / pricing / mix commentary
 - D&A 主要按 D&A / Revenue forecast。
 - CapEx 主要按 CapEx / Revenue forecast。
 - Working capital 使用 NWC / Revenue，并推导 yearly Change in NWC。
+- V1 NWC 固定定义为 `current_assets - current_liabilities`。这是基于现有 standardized provider fields 的最小透明定义；因未拆分 operating cash、receivables、payables 与 current debt，结果可能不同于更精细的 operating NWC。不得静默改口径或自动回 SEC 重建。
 
 ## WACC
 Cost of Equity = Risk-free Rate + Beta × Equity Risk Premium。WACC 由程序计算，AI 可解释或标记 inputs，但不得静默覆盖公式。

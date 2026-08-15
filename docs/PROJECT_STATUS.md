@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation 与 CL 全部六个 V1 Research Groups 的 official Evidence Pipeline 已完成。Pipeline 从共享的五季度动态窗口发现官方 documents，并按 group-specific keywords 生成短 evidence packages。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；本阶段明确不调用 LLM，DCF 与 Dashboard 尚未开始。
+V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation、CL 全部六个 V1 Research Groups 的 official Evidence Pipeline 与 deterministic 5-year FCFF DCF Engine 已完成。DCF 采用明确输入 assumptions、WACC 与 Gordon Growth，不调用 LLM。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；Dashboard 尚未开始。
 
 ## 当前正式架构
 
@@ -71,6 +71,14 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - 六组共享由 latest TTM quarter end 生成的五季度窗口和 15 份 official document candidates；valuation market date 不参与 reporting-window 计算。HTTP text 在单次运行内缓存，避免重复下载同一 filing。
 - `outputs/research/` 已生成六个 CL evidence packages。Documents 均为 15；evidence counts 分别为 earnings 30、cash conversion 20、growth 26、returns efficiency 26、leverage/liquidity 23、valuation 30。
 - Valuation package 明确 `context_only = true`，只检索 earnings / EPS / special items / growth / margin / guidance context，不直接解释或判断 P/E。全部六组均为 `research_status = llm_not_run`、drivers 为空。
+- 实现 deterministic 5-year FCFF DCF Engine：固定使用 Revenue → EBIT → NOPAT → D&A → CapEx → ΔNWC → FCFF、WACC discount 与 Gordon Growth Terminal Value；所有 assumptions 均由显式输入提供，代码不生成 AI assumptions。
+- DCF V1 的透明 NWC 口径为 `current_assets - current_liabilities`。由于当前 canonical fields 不拆分 operating AR / AP，该口径包含 cash 与 current debt 的影响；不会为此新增 provider 或回 SEC 重建。
+- WACC 使用 CAPM Cost of Equity 与税后 Cost of Debt；Cost of Debt 使用 latest FY gross Interest Expense / average debt。Beta 使用 SimFin CL / SPY 对齐 daily adjusted-close returns deterministic 计算；risk-free rate 与 ERP 保留 source/date metadata 的 external input。
+- Bear / Base / Bull 只使用集中配置的 growth、Operating Margin、WACC 与 terminal-growth adjustments；5×5 WACC × terminal-growth sensitivity grid 可配置。Equity bridge 固定为 EV - total debt + cash，并保留 shares observation date。
+- DCF hard validation 覆盖 critical assumptions、tax rate、WACC、`WACC > terminal_growth` 与 positive shares；warnings 覆盖 extreme forecast/NWC jump、negative FCFF、Terminal Value concentration、beta/WACC boundary、narrow terminal spread、extreme valuation output、debt/lease scope 与 stale anchors。
+- `outputs/CL_DCF_SAMPLE.json` 与 `outputs/CL_DCF_SAMPLE.md` 明确标记为 `SAMPLE_USER_SUPPLIED_NOT_AI_RECOMMENDATION`。历史 anchor 为 FY2025：Revenue $20.382bn、EBIT $4.349bn、D&A $630m、CapEx $564m、NWC -$1.144bn、cash $1.288bn、debt $7.988bn；shares 797.173m（2026-06-30），price $91.95（2026-08-14）。
+- CL sample 的 SimFin CL/SPY 288 个 aligned returns 得到 beta -0.1283，因而 sample WACC 仅 3.5108%；系统不静默 clamp beta，并输出 review warning。Base assumptions 使用逐年明确的 Revenue Growth、Operating Margin、tax、D&A/Revenue、CapEx/Revenue、NWC/Revenue 与 1.5% terminal growth；Bear/Base/Bull implied values 分别为 $139.78 / $231.77 / $507.75。
+- DCF 新增 12 个 deterministic tests；当前 suite 合计 74 个离线 tests 与 7 个 opt-in provider live tests。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -78,15 +86,15 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 
 ## 当前边界
 
-- Production layer 当前包含 structured data、metrics、peer comparison、Finding Candidates 和 Research Group preparation；独立 Research/Evidence layer 当前支持 CL 全部六个 V1 groups，不反向修改 structured data。
+- Production layer 当前包含 structured data、metrics、peer comparison、Finding Candidates、Research Group preparation 与 deterministic DCF；独立 Research/Evidence layer 当前支持 CL 全部六个 V1 groups，不反向修改 structured data 或 DCF assumptions。
 - Quantitative peer scope 仅限 CL / PG / CHD / KVUE；CLX / KMB 是 Reference Peers，本阶段不进入计算。
-- Peer document research、live LLM、DCF 与 Dashboard 不实现。Research Layer 不使用新闻、blogs、sell-side 或 unrestricted web search。
+- Peer document research、live LLM 与 Dashboard 不实现。Research Layer 不使用新闻、blogs、sell-side 或 unrestricted web search。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。
 
 ## 下一步
 
-CL 六组 Research Evidence Pipeline 停在 official evidence artifacts；不进入 live LLM、peer research、DCF 或 Dashboard。
+DCF 已停在 deterministic sample 与 validation layer；不进入 AI assumption generation、peer DCF 或 Dashboard。
 
 ## 待后续确认
 
@@ -96,5 +104,7 @@ CL 六组 Research Evidence Pipeline 停在 official evidence artifacts；不进
 - ROIC 与 Asset Turnover 依赖 SimFin period-end Balance Sheet 和 prior-period averages；缺失 prior balance 时保持 unavailable。
 - Current valuation 使用 latest unadjusted `close`；historical multiple series 明确不在当前范围。
 - Alpha Vantage free tier 存在 request pacing 与 daily quota；当前 client 已处理 burst spacing，但不提供持久 cache。
-- DCF risk-free rate / ERP source、normalized tax-rate rule 与 NWC definition
+- DCF production risk-free rate / ERP source 与 normalized forecast tax-rate policy；当前 sample 仅使用带 source/date metadata 的 user-supplied values。
+- DCF debt bridge 使用 provider `short_term_debt + long_term_debt`；Finance Lease inclusion 尚未独立确认，Operating Lease 也未作为单独 debt-like adjustment，当前均显式 warning。
+- FY2026 CL TTM CapEx live refresh 受 Alpha Vantage free quota 限制；sample 因此使用最近完整 FY2025 financial anchor，并输出 stale-anchor warning。
 - AI Research / Evidence source 的独立接口与证据保存方式
