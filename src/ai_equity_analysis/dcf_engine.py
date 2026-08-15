@@ -8,6 +8,7 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from statistics import median
 from typing import Any, Mapping, Sequence
 
 from .ingestion import FinancialDataIngestion
@@ -65,6 +66,7 @@ class BetaEstimate:
     company_ticker: str
     benchmark_ticker: str
     price_field: str
+    frequency: str = "daily"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,9 +80,12 @@ class HistoricalAnchors:
     capex: float
     current_assets: float
     current_liabilities: float
-    nwc: float
-    nwc_as_pct_revenue: float
     cash: float
+    short_term_debt: float
+    operating_nwc: float
+    operating_nwc_as_pct_revenue: float
+    effective_tax_rate_reference: float | None
+    effective_tax_rate_reference_years: tuple[int, ...]
     total_debt_for_valuation: float
     debt_observation_date: str
     latest_fy_gross_interest_expense: float
@@ -102,7 +107,7 @@ class ForecastYearAssumption:
     tax_rate: float
     depreciation_and_amortization_as_pct_revenue: float
     capex_as_pct_revenue: float
-    nwc_as_pct_revenue: float
+    operating_nwc_as_pct_revenue: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +127,9 @@ class WACCInputs:
     tax_rate: float
     market_cap: float
     total_debt: float
+    raw_beta: BetaEstimate | None = None
+    valuation_beta_source: str = "provided_beta"
+    human_beta_override: RateInput | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +139,7 @@ class WACCResult:
     equity_weight: float
     debt_weight: float
     wacc: float
+    valuation_beta: float
     inputs: WACCInputs
 
 
@@ -144,8 +153,8 @@ class ForecastRow:
     nopat: float
     depreciation_and_amortization: float
     capex: float
-    nwc: float
-    change_in_nwc: float
+    operating_nwc: float
+    change_in_operating_nwc: float
     fcff: float
     discount_factor: float
     discounted_fcff: float
@@ -199,6 +208,11 @@ class DCFReport:
     input_label: str
     historical_anchors: HistoricalAnchors
     base_assumptions: ForecastAssumptions
+    raw_beta: BetaEstimate
+    valuation_beta: float
+    valuation_beta_metadata: BetaEstimate
+    valuation_beta_source: str
+    beta_override: RateInput | None
     wacc: WACCResult
     scenarios: tuple[ScenarioResult, ...]
     sensitivity: tuple[SensitivityCell, ...]
@@ -206,7 +220,25 @@ class DCFReport:
     validation_status: str
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        output = asdict(self)
+        output["raw_beta"] = _beta_metadata(self.raw_beta)
+        output["valuation_beta_metadata"] = _beta_metadata(
+            self.valuation_beta_metadata
+        )
+        return output
+
+
+def _beta_metadata(estimate: BetaEstimate) -> dict[str, Any]:
+    return {
+        "beta": estimate.value,
+        "start_date": estimate.start_date,
+        "end_date": estimate.end_date,
+        "frequency": estimate.frequency,
+        "observations": estimate.observation_count,
+        "benchmark": estimate.benchmark_ticker,
+        "company_ticker": estimate.company_ticker,
+        "price_field": estimate.price_field,
+    }
 
 
 def calculate_nopat(ebit: float, tax_rate: float) -> float:
@@ -216,9 +248,42 @@ def calculate_nopat(ebit: float, tax_rate: float) -> float:
 
 
 def calculate_fcff(
-    *, nopat: float, depreciation_and_amortization: float, capex: float, change_in_nwc: float
+    *,
+    nopat: float,
+    depreciation_and_amortization: float,
+    capex: float,
+    change_in_operating_nwc: float,
 ) -> float:
-    return nopat + depreciation_and_amortization - capex - change_in_nwc
+    return (
+        nopat
+        + depreciation_and_amortization
+        - capex
+        - change_in_operating_nwc
+    )
+
+
+def calculate_operating_nwc(
+    *,
+    current_assets: float | None,
+    cash: float | None,
+    current_liabilities: float | None,
+    short_term_debt: float | None,
+) -> float:
+    """计算 DCF Operating NWC；组成字段缺失时不做 zero-fill。"""
+    values = {
+        "current_assets": current_assets,
+        "cash": cash,
+        "current_liabilities": current_liabilities,
+        "short_term_debt": short_term_debt,
+    }
+    missing = [name for name, value in values.items() if value is None]
+    if missing:
+        raise DCFValidationError(
+            tuple(f"Missing Operating NWC input: {name}" for name in missing)
+        )
+    return (float(current_assets) - float(cash)) - (
+        float(current_liabilities) - float(short_term_debt)
+    )
 
 
 def calculate_terminal_value(fcff_year_5: float, wacc: float, terminal_growth: float) -> float:
@@ -250,11 +315,23 @@ def calculate_wacc(inputs: WACCInputs) -> WACCResult:
         errors.append("risk_free_rate requires source/date metadata")
     if not inputs.equity_risk_premium.source or not inputs.equity_risk_premium.as_of_date:
         errors.append("equity_risk_premium requires source/date metadata")
+    if not inputs.valuation_beta_source:
+        errors.append("valuation_beta_source is required")
+    if inputs.human_beta_override is not None and (
+        inputs.human_beta_override.source != "human_override"
+        or not inputs.human_beta_override.as_of_date
+    ):
+        errors.append("Beta override requires source=human_override and date metadata")
     if errors:
         raise DCFValidationError(errors)
+    valuation_beta = (
+        inputs.human_beta_override.value
+        if inputs.human_beta_override is not None
+        else inputs.beta.value
+    )
     cost_of_equity = (
         inputs.risk_free_rate.value
-        + inputs.beta.value * inputs.equity_risk_premium.value
+        + valuation_beta * inputs.equity_risk_premium.value
     )
     after_tax_cost_of_debt = inputs.cost_of_debt * (1 - inputs.tax_rate)
     equity_weight = inputs.market_cap / capital
@@ -268,6 +345,7 @@ def calculate_wacc(inputs: WACCInputs) -> WACCResult:
         equity_weight,
         debt_weight,
         wacc,
+        valuation_beta,
         inputs,
     )
 
@@ -294,17 +372,34 @@ def calculate_beta(
     company_ticker: str,
     benchmark_ticker: str = "SPY",
     minimum_observations: int = 30,
+    frequency: str = "daily",
+    start_date: str | None = None,
+    end_date: str | None = None,
+    allow_close_fallback: bool = True,
 ) -> BetaEstimate:
     company = normalize_ticker(company_ticker)
     benchmark = normalize_ticker(benchmark_ticker)
     field = "adjusted_close"
     company_prices = _daily_price_map(records, company, field)
     benchmark_prices = _daily_price_map(records, benchmark, field)
-    if len(company_prices) < 2 or len(benchmark_prices) < 2:
+    if allow_close_fallback and (len(company_prices) < 2 or len(benchmark_prices) < 2):
         field = "close"
         company_prices = _daily_price_map(records, company, field)
         benchmark_prices = _daily_price_map(records, benchmark, field)
-    dates = sorted(set(company_prices).intersection(benchmark_prices))
+    if frequency not in {"daily", "weekly"}:
+        raise DCFValidationError(("Beta frequency must be daily or weekly",))
+    dates = sorted(
+        period
+        for period in set(company_prices).intersection(benchmark_prices)
+        if (start_date is None or period >= start_date)
+        and (end_date is None or period <= end_date)
+    )
+    if frequency == "weekly":
+        weekly_dates: dict[tuple[int, int], str] = {}
+        for period in dates:
+            iso = date.fromisoformat(period).isocalendar()
+            weekly_dates[(iso.year, iso.week)] = period
+        dates = sorted(weekly_dates.values())
     paired_returns: list[tuple[str, float, float]] = []
     for previous_date, current_date in zip(dates, dates[1:]):
         company_return = company_prices[current_date] / company_prices[previous_date] - 1
@@ -335,7 +430,48 @@ def calculate_beta(
         company_ticker=company,
         benchmark_ticker=benchmark,
         price_field=field,
+        frequency=frequency,
     )
+
+
+def calculate_valuation_beta(
+    records: Sequence[FinancialRecord],
+    *,
+    company_ticker: str,
+    benchmark_ticker: str = "SPY",
+    end_date: str | None = None,
+    minimum_observations: int = 156,
+) -> BetaEstimate:
+    """使用五年 aligned weekly adjusted-close returns 计算长期估值 beta。"""
+    company = normalize_ticker(company_ticker)
+    benchmark = normalize_ticker(benchmark_ticker)
+    company_prices = _daily_price_map(records, company, "adjusted_close")
+    benchmark_prices = _daily_price_map(records, benchmark, "adjusted_close")
+    common_dates = sorted(set(company_prices).intersection(benchmark_prices))
+    if not common_dates:
+        raise DCFValidationError(
+            ("Valuation beta requires aligned adjusted-close observations",)
+        )
+    window_end = date.fromisoformat(end_date or common_dates[-1])
+    window_start = _years_before(window_end, 5)
+    return calculate_beta(
+        records,
+        company_ticker=company,
+        benchmark_ticker=benchmark,
+        minimum_observations=minimum_observations,
+        frequency="weekly",
+        start_date=window_start.isoformat(),
+        end_date=window_end.isoformat(),
+        allow_close_fallback=False,
+    )
+
+
+def _years_before(value: date, years: int) -> date:
+    """处理 leap-day，使回看窗口保持 calendar-year 口径。"""
+    try:
+        return value.replace(year=value.year - years)
+    except ValueError:
+        return value.replace(year=value.year - years, day=28)
 
 
 def _latest_record(
@@ -455,8 +591,43 @@ def extract_historical_anchors(
     ebit = float(required_ttm["ebit"])
     current_assets = float(balance_values["current_assets"])
     current_liabilities = float(balance_values["current_liabilities"])
-    total_debt = float(balance_values["short_term_debt"]) + float(
+    cash = float(balance_values["cash"])
+    short_term_debt = float(balance_values["short_term_debt"])
+    operating_nwc = calculate_operating_nwc(
+        current_assets=current_assets,
+        cash=cash,
+        current_liabilities=current_liabilities,
+        short_term_debt=short_term_debt,
+    )
+    total_debt = short_term_debt + float(
         balance_values["long_term_debt"]
+    )
+    annual_tax_values: dict[int, dict[str, float]] = {}
+    for record in company_records:
+        if (
+            record.frequency == "annual"
+            and record.fiscal_year is not None
+            and record.field in {"pretax_income", "income_tax"}
+            and record.status in USABLE_RECORD_STATUSES
+            and record.value is not None
+        ):
+            annual_tax_values.setdefault(int(record.fiscal_year), {})[
+                record.field
+            ] = float(record.value)
+    valid_tax_rates: list[tuple[int, float]] = []
+    for year, values in annual_tax_values.items():
+        pretax_income = values.get("pretax_income")
+        income_tax = values.get("income_tax")
+        if pretax_income is None or income_tax is None or pretax_income <= 0 or income_tax >= 0:
+            continue
+        rate = -income_tax / pretax_income
+        if 0 <= rate <= 1:
+            valid_tax_rates.append((year, rate))
+    recent_tax_rates = sorted(valid_tax_rates, reverse=True)[:3]
+    tax_reference = (
+        median(rate for _, rate in recent_tax_rates)
+        if len(recent_tax_rates) == 3
+        else None
     )
     gross_interest = float(latest_interest.value)
     return HistoricalAnchors(
@@ -471,9 +642,14 @@ def extract_historical_anchors(
         capex=float(required_ttm["capex"]),
         current_assets=current_assets,
         current_liabilities=current_liabilities,
-        nwc=current_assets - current_liabilities,
-        nwc_as_pct_revenue=(current_assets - current_liabilities) / revenue,
-        cash=float(balance_values["cash"]),
+        cash=cash,
+        short_term_debt=short_term_debt,
+        operating_nwc=operating_nwc,
+        operating_nwc_as_pct_revenue=operating_nwc / revenue,
+        effective_tax_rate_reference=tax_reference,
+        effective_tax_rate_reference_years=tuple(
+            year for year, _ in recent_tax_rates
+        ),
         total_debt_for_valuation=total_debt,
         debt_observation_date=str(latest_quarter.period),
         latest_fy_gross_interest_expense=gross_interest,
@@ -501,7 +677,7 @@ def sample_forecast_assumptions(as_of_date: str) -> ForecastAssumptions:
             tax_rate=0.22,
             depreciation_and_amortization_as_pct_revenue=0.030,
             capex_as_pct_revenue=0.028,
-            nwc_as_pct_revenue=nwc_ratio[index - 1],
+            operating_nwc_as_pct_revenue=nwc_ratio[index - 1],
         )
         for index in range(1, FORECAST_YEARS + 1)
     )
@@ -554,11 +730,19 @@ class DCFEngine:
             or default_sensitivity_config(wacc_result.wacc, assumptions.terminal_growth),
         )
         warnings = [warning for result in scenario_results for warning in result.warnings]
-        if wacc_inputs.beta.value < 0 or wacc_inputs.beta.value > 2:
+        if wacc_result.valuation_beta <= 0 or wacc_result.valuation_beta > 2:
             warnings.append(
                 ValidationWarning(
                     "negative_or_extreme_beta",
-                    "Calculated beta is outside the V1 review range of 0 to 2; WACC was not silently clamped.",
+                    "Valuation beta is non-positive or above 2; WACC was not silently clamped.",
+                )
+            )
+        raw_beta = wacc_inputs.raw_beta or wacc_inputs.beta
+        if raw_beta.value <= 0:
+            warnings.append(
+                ValidationWarning(
+                    "negative_raw_beta_diagnostic",
+                    "Short-window diagnostic beta is non-positive and is not used as the default valuation beta.",
                 )
             )
         if wacc_result.wacc < 0.05 or wacc_result.wacc > 0.20:
@@ -592,12 +776,28 @@ class DCFEngine:
                 "V1 excludes Operating Lease from debt; lease-heavy exposure was not separately assessed.",
             )
         )
+        if anchors.effective_tax_rate_reference is None:
+            warnings.append(
+                ValidationWarning(
+                    "historical_tax_rate_reference_unavailable",
+                    "Three complete valid FY effective tax rates were not available; forecast tax remains an explicit assumption.",
+                )
+            )
         return DCFReport(
             ticker=anchors.ticker,
-            methodology="5-year FCFF + WACC + Gordon Growth",
+            methodology="V1.1 5-year FCFF + WACC + Gordon Growth",
             input_label=assumptions.assumption_source,
             historical_anchors=anchors,
             base_assumptions=assumptions,
+            raw_beta=raw_beta,
+            valuation_beta=wacc_result.valuation_beta,
+            valuation_beta_metadata=wacc_inputs.beta,
+            valuation_beta_source=(
+                "human_override"
+                if wacc_inputs.human_beta_override is not None
+                else wacc_inputs.valuation_beta_source
+            ),
+            beta_override=wacc_inputs.human_beta_override,
             wacc=wacc_result,
             scenarios=scenario_results,
             sensitivity=sensitivity,
@@ -613,7 +813,7 @@ class DCFEngine:
         critical = {
             "revenue": anchors.revenue,
             "ebit": anchors.ebit,
-            "nwc": anchors.nwc,
+            "operating_nwc": anchors.operating_nwc,
             "cash": anchors.cash,
             "total_debt": anchors.total_debt_for_valuation,
             "valuation_shares": anchors.valuation_shares,
@@ -678,7 +878,7 @@ class DCFEngine:
                 tax_rate=item.tax_rate,
                 depreciation_and_amortization_as_pct_revenue=item.depreciation_and_amortization_as_pct_revenue,
                 capex_as_pct_revenue=item.capex_as_pct_revenue,
-                nwc_as_pct_revenue=item.nwc_as_pct_revenue,
+                operating_nwc_as_pct_revenue=item.operating_nwc_as_pct_revenue,
             )
             for item in assumptions.years
         )
@@ -727,7 +927,7 @@ class DCFEngine:
         wacc: float,
     ) -> tuple[ForecastRow, ...]:
         revenue = anchors.revenue
-        prior_nwc = anchors.nwc
+        prior_operating_nwc = anchors.operating_nwc
         anchor_date = date.fromisoformat(anchors.period)
         rows: list[ForecastRow] = []
         for item in assumptions:
@@ -736,13 +936,13 @@ class DCFEngine:
             nopat = calculate_nopat(ebit, item.tax_rate)
             depreciation = revenue * item.depreciation_and_amortization_as_pct_revenue
             capex = revenue * item.capex_as_pct_revenue
-            nwc = revenue * item.nwc_as_pct_revenue
-            change_in_nwc = nwc - prior_nwc
+            operating_nwc = revenue * item.operating_nwc_as_pct_revenue
+            change_in_operating_nwc = operating_nwc - prior_operating_nwc
             fcff = calculate_fcff(
                 nopat=nopat,
                 depreciation_and_amortization=depreciation,
                 capex=capex,
-                change_in_nwc=change_in_nwc,
+                change_in_operating_nwc=change_in_operating_nwc,
             )
             discount_factor = 1 / (1 + wacc) ** item.year
             rows.append(
@@ -759,14 +959,14 @@ class DCFEngine:
                     nopat=nopat,
                     depreciation_and_amortization=depreciation,
                     capex=capex,
-                    nwc=nwc,
-                    change_in_nwc=change_in_nwc,
+                    operating_nwc=operating_nwc,
+                    change_in_operating_nwc=change_in_operating_nwc,
                     fcff=fcff,
                     discount_factor=discount_factor,
                     discounted_fcff=fcff * discount_factor,
                 )
             )
-            prior_nwc = nwc
+            prior_operating_nwc = operating_nwc
         return tuple(rows)
 
     @staticmethod
@@ -804,13 +1004,13 @@ class DCFEngine:
                     scenario,
                 )
             )
-        first_nwc_ratio = forecast[0].nwc / forecast[0].revenue
-        anchor_nwc_ratio = anchors.nwc / anchors.revenue
+        first_nwc_ratio = forecast[0].operating_nwc / forecast[0].revenue
+        anchor_nwc_ratio = anchors.operating_nwc / anchors.revenue
         if abs(first_nwc_ratio - anchor_nwc_ratio) > 0.05:
             warnings.append(
                 ValidationWarning(
                     "extreme_nwc_jump",
-                    "Year 1 NWC / Revenue differs from the historical anchor by more than 5 percentage points.",
+                    "Year 1 Operating NWC / Revenue differs from the historical anchor by more than 5 percentage points.",
                     scenario,
                 )
             )
@@ -934,11 +1134,11 @@ def write_dcf_markdown(report: DCFReport, output_path: Path) -> None:
         "",
         "## Historical anchors",
         "",
-        "| Period | Revenue | EBIT | NWC | Cash | Debt | Shares | Current price |",
+        "| Period | Revenue | EBIT | Operating NWC | Cash | Debt | Shares | Current price |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
         (
             f"| {report.historical_anchors.period} | {report.historical_anchors.revenue:,.0f} "
-            f"| {report.historical_anchors.ebit:,.0f} | {report.historical_anchors.nwc:,.0f} "
+            f"| {report.historical_anchors.ebit:,.0f} | {report.historical_anchors.operating_nwc:,.0f} "
             f"| {report.historical_anchors.cash:,.0f} | "
             f"{report.historical_anchors.total_debt_for_valuation:,.0f} | "
             f"{report.historical_anchors.valuation_shares:,.0f} | "
@@ -949,16 +1149,33 @@ def write_dcf_markdown(report: DCFReport, output_path: Path) -> None:
             f"Shares observation: `{report.historical_anchors.shares_observation_date}`; "
             f"price observation: `{report.historical_anchors.price_observation_date}`."
         ),
+        (
+            "Three-FY effective tax-rate median reference: "
+            + (
+                f"`{report.historical_anchors.effective_tax_rate_reference:.2%}` "
+                f"({', '.join(str(year) for year in report.historical_anchors.effective_tax_rate_reference_years)})"
+                if report.historical_anchors.effective_tax_rate_reference is not None
+                else "`unavailable`"
+            )
+            + "; forecast tax remains an explicit assumption."
+        ),
         "",
         "## WACC",
         "",
         "| Risk-free | Beta | ERP | Pre-tax cost of debt | Cost of equity | After-tax cost of debt | WACC |",
         "|---:|---:|---:|---:|---:|---:|---:|",
         (
-            f"| {report.wacc.inputs.risk_free_rate.value:.2%} | {report.wacc.inputs.beta.value:.3f} "
+            f"| {report.wacc.inputs.risk_free_rate.value:.2%} | {report.valuation_beta:.3f} "
             f"| {report.wacc.inputs.equity_risk_premium.value:.2%} "
             f"| {report.wacc.inputs.cost_of_debt:.2%} | {report.wacc.cost_of_equity:.2%} "
             f"| {report.wacc.after_tax_cost_of_debt:.2%} | {report.wacc.wacc:.2%} |"
+        ),
+        "",
+        (
+            f"Raw diagnostic beta: `{report.raw_beta.value:.3f}` "
+            f"({report.raw_beta.frequency}, {report.raw_beta.observation_count} observations, "
+            f"{report.raw_beta.start_date} to {report.raw_beta.end_date}); "
+            f"valuation beta source: `{report.valuation_beta_source}`."
         ),
         "",
         "## Scenarios",
@@ -977,7 +1194,7 @@ def write_dcf_markdown(report: DCFReport, output_path: Path) -> None:
             "",
             "## Base assumptions",
             "",
-            "| Year | Revenue growth | Operating margin | Tax rate | D&A / Revenue | CapEx / Revenue | NWC / Revenue |",
+            "| Year | Revenue growth | Operating margin | Tax rate | D&A / Revenue | CapEx / Revenue | Operating NWC / Revenue |",
             "|---|---:|---:|---:|---:|---:|---:|",
         ]
     )
@@ -986,14 +1203,14 @@ def write_dcf_markdown(report: DCFReport, output_path: Path) -> None:
         lines.append(
             f"| Y{row.year} | {item.revenue_growth:.1%} | {item.operating_margin:.1%} "
             f"| {item.tax_rate:.1%} | {item.depreciation_and_amortization_as_pct_revenue:.1%} "
-            f"| {item.capex_as_pct_revenue:.1%} | {item.nwc_as_pct_revenue:.1%} |"
+            f"| {item.capex_as_pct_revenue:.1%} | {item.operating_nwc_as_pct_revenue:.1%} |"
         )
     lines.extend(
         [
             "",
             "## Base forecast",
             "",
-            "| Year | Revenue | EBIT | NOPAT | D&A | CapEx | Change in NWC | FCFF | Discounted FCFF |",
+            "| Year | Revenue | EBIT | NOPAT | D&A | CapEx | Change in Operating NWC | FCFF | Discounted FCFF |",
             "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
@@ -1001,7 +1218,7 @@ def write_dcf_markdown(report: DCFReport, output_path: Path) -> None:
         lines.append(
             f"| Y{row.year} | {row.revenue:,.0f} | {row.ebit:,.0f} | {row.nopat:,.0f} "
             f"| {row.depreciation_and_amortization:,.0f} | {row.capex:,.0f} "
-            f"| {row.change_in_nwc:,.0f} | {row.fcff:,.0f} | {row.discounted_fcff:,.0f} |"
+            f"| {row.change_in_operating_nwc:,.0f} | {row.fcff:,.0f} | {row.discounted_fcff:,.0f} |"
         )
     wacc_values = tuple(dict.fromkeys(item.wacc for item in report.sensitivity))
     growth_values = tuple(
@@ -1040,7 +1257,7 @@ def write_dcf_markdown(report: DCFReport, output_path: Path) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Generate V1 deterministic CL DCF sample")
+    parser = argparse.ArgumentParser(description="Generate V1.1 deterministic CL DCF sample")
     parser.add_argument("--ticker", default="CL")
     parser.add_argument("--as-of-date", default=date.today().isoformat())
     parser.add_argument("--output", type=Path, required=True)
@@ -1059,19 +1276,31 @@ def main() -> None:
             args.ticker,
             start_year=as_of.year - 3,
             end_year=as_of.year,
-            price_start=(as_of - timedelta(days=420)).isoformat(),
+            price_start=_years_before(as_of, 5).isoformat(),
             price_end=as_of.isoformat(),
             benchmark_ticker="SPY",
         )
     )
     anchors = extract_historical_anchors(records, ticker=args.ticker)
-    beta = calculate_beta(records, company_ticker=args.ticker, benchmark_ticker="SPY")
+    raw_beta = calculate_beta(
+        records,
+        company_ticker=args.ticker,
+        benchmark_ticker="SPY",
+        start_date=(as_of - timedelta(days=420)).isoformat(),
+        end_date=as_of.isoformat(),
+    )
+    valuation_beta = calculate_valuation_beta(
+        records,
+        company_ticker=args.ticker,
+        benchmark_ticker="SPY",
+        end_date=as_of.isoformat(),
+    )
     assumptions = sample_forecast_assumptions(args.as_of_date)
     wacc_inputs = WACCInputs(
         risk_free_rate=RateInput(
             0.0425, "SAMPLE_USER_SUPPLIED_EXTERNAL_INPUT", args.as_of_date
         ),
-        beta=beta,
+        beta=valuation_beta,
         equity_risk_premium=RateInput(
             0.0500, "SAMPLE_USER_SUPPLIED_EXTERNAL_INPUT", args.as_of_date
         ),
@@ -1079,6 +1308,8 @@ def main() -> None:
         tax_rate=0.22,
         market_cap=anchors.current_price * anchors.valuation_shares,
         total_debt=anchors.total_debt_for_valuation,
+        raw_beta=raw_beta,
+        valuation_beta_source="five_year_weekly_adjusted_close",
     )
     report = DCFEngine().calculate(
         anchors=anchors, assumptions=assumptions, wacc_inputs=wacc_inputs
