@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation 与 CL `earnings_profitability` AI Research Layer 最小闭环已完成。Research Layer 可以从五季度动态窗口发现官方 documents、提取短 evidence chunks，并通过 evidence-id validation 约束可配置 LLM output。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；当前环境没有 LLM credential，因此 live evidence analysis 未运行，DCF 与 Dashboard 尚未开始。
+V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation 与 CL 全部六个 V1 Research Groups 的 official Evidence Pipeline 已完成。Pipeline 从共享的五季度动态窗口发现官方 documents，并按 group-specific keywords 生成短 evidence packages。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；本阶段明确不调用 LLM，DCF 与 Dashboard 尚未开始。
 
 ## 当前正式架构
 
@@ -45,7 +45,7 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - 增加 CHD-specific quarterly `short_term_debt = 0` assumption，record 使用 `status = assumed_zero`；不影响其他 ticker、field、annual period 或尚未报告季度。
 - CHD live SimFin payload 已验证 assumption 生效，恢复 ROIC、Net Debt / EBITDA、EV / EBITDA 与 EV / Sales。2026-08-14 sample coverage 更新为 19/19。
 - CLX live SimFin payload 不仅缺少 FY2025 Q4 standalone PL / CF，也缺少 FY2025 annual PL / CF，因此不满足 FY→Q4 derivation 前提；未恢复 TTM metrics，coverage 仍为 1/19，仅 Latest FY Interest Coverage available（period 2024-06-30）。
-- 当前 test suite 包含 57 个离线 tests 和 7 个 opt-in provider live tests。
+- 当前 test suite 包含 62 个离线 tests 和 7 个 opt-in provider live tests。
 - 完成 KVUE / KMB final peer evaluation。KVUE 在 Alpha Vantage quota 暂不可用时仍有 15/19：latest TTM 2026-06-30、actual market date 2026-08-13；缺少的 `fcf_growth`、`fcf_margin`、`fcf_yield` 与 Latest FY Interest Coverage 均依赖当前不可调用的 approved fallback。
 - KMB 为 0/19：actual market date 2026-08-13，但 latest TTM unavailable。SimFin PL 缺少 FY2025 Q4 / annual 与 2026 Q2，季度序列不连续；未增加特殊修复。
 - 最终 quantitative Core Peers 为 PG / CHD / KVUE；Reference Peers 为 CLX / KMB。KVUE 的 Oral Care、consumer health 与 skin/personal care overlap 高于 KMB；KMB 同时处于 IFP transaction 与 pending KVUE acquisition 的 portfolio transition。
@@ -65,7 +65,12 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - Evidence schema 保留 deterministic `evidence_id`、research group、source metadata、section、必要短原文、deterministic summary 与 supported metrics。
 - LLM provider、model、base URL 与 credential 仅通过 `AI_RESEARCH_LLM_*` 环境变量配置。每个 driver 必须引用已知 evidence IDs，confidence 仅允许 high / medium / low；unsupported driver、无引用 driver 与无效 confidence 均被拒绝。
 - `outputs/CL_EARNINGS_PROFITABILITY_RESEARCH.json` 使用 2025-06-30 至 2026-06-30 五个 reporting quarters，发现 15 份 official documents：5 earnings releases、4 10-Q、1 10-K、5 results 8-K；生成 30 条 evidence chunks。
-- 当前未配置 live LLM credential，artifact 明确记录 `research_status = llm_not_run`、drivers 为空；没有伪造 live explanation。无 relevant evidence 时 deterministic 返回 `no_supported_explanation`。
+- LLM adapter 的 evidence-id / confidence validation contract 已用 fixtures 验证；本阶段 batch Evidence Pipeline 不读取 LLM credential、不调用模型，artifact 统一记录 `research_status = llm_not_run`、drivers 为空。
+- 新增 `docs/validation/CL_EARNINGS_PROFITABILITY_AI_VALIDATION.md`，固化 4 findings / 15 official documents / 30 evidence chunks 的 blind validation。Company evidence 支持 impairment、Strategic Growth and Productivity Program charges，以及 material costs 被 productivity / pricing / mix 部分抵消等 company-specific drivers；它不能自动解释 CL 相对 peers 的 margin gap。
+- Evidence Pipeline 已泛化至全部六个非空 V1 groups：`earnings_profitability`、`cash_conversion`、`growth`、`returns_efficiency`、`leverage_liquidity`、`valuation`。各 group 使用独立 keyword family；空 group 不输出。
+- 六组共享由 latest TTM quarter end 生成的五季度窗口和 15 份 official document candidates；valuation market date 不参与 reporting-window 计算。HTTP text 在单次运行内缓存，避免重复下载同一 filing。
+- `outputs/research/` 已生成六个 CL evidence packages。Documents 均为 15；evidence counts 分别为 earnings 30、cash conversion 20、growth 26、returns efficiency 26、leverage/liquidity 23、valuation 30。
+- Valuation package 明确 `context_only = true`，只检索 earnings / EPS / special items / growth / margin / guidance context，不直接解释或判断 P/E。全部六组均为 `research_status = llm_not_run`、drivers 为空。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -73,15 +78,15 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 
 ## 当前边界
 
-- Production layer 当前包含 structured data、metrics、peer comparison、Finding Candidates 和 Research Group preparation；独立 Research/Evidence layer 当前仅支持 CL `earnings_profitability`，不反向修改 structured data。
+- Production layer 当前包含 structured data、metrics、peer comparison、Finding Candidates 和 Research Group preparation；独立 Research/Evidence layer 当前支持 CL 全部六个 V1 groups，不反向修改 structured data。
 - Quantitative peer scope 仅限 CL / PG / CHD / KVUE；CLX / KMB 是 Reference Peers，本阶段不进入计算。
-- 其他五个 Research Groups、peer document research、DCF 与 Dashboard 不实现。Research Layer 不使用新闻、blogs、sell-side 或 unrestricted web search。
+- Peer document research、live LLM、DCF 与 Dashboard 不实现。Research Layer 不使用新闻、blogs、sell-side 或 unrestricted web search。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。
 
 ## 下一步
 
-CL `earnings_profitability` Research Layer 停在 official evidence artifact；等待可用 credential 或明确下一任务，不扩展到其他 Research Groups。
+CL 六组 Research Evidence Pipeline 停在 official evidence artifacts；不进入 live LLM、peer research、DCF 或 Dashboard。
 
 ## 待后续确认
 

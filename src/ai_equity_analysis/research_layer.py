@@ -1,4 +1,4 @@
-"""CL earnings_profitability 的 AI Research Layer V1 最小闭环。"""
+"""CL 全部 V1 Research Groups 的 deterministic Evidence Pipeline。"""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from .research_groups import RESEARCH_GROUP_METRICS, read_findings_csv
 
 
 SUPPORTED_RESEARCH_GROUP = "earnings_profitability"
+SUPPORTED_RESEARCH_GROUPS = tuple(RESEARCH_GROUP_METRICS)
 SUPPORTED_TICKERS: Mapping[str, str] = {"CL": "0000021665"}
 OFFICIAL_HOSTS = frozenset({"www.sec.gov", "sec.gov"})
 ALLOWED_SOURCE_TYPES = frozenset({"earnings_release", "10-q", "10-k", "8-k"})
@@ -42,6 +43,59 @@ KEYWORDS = (
     "foreign exchange",
     "tax",
 )
+GROUP_KEYWORDS: Mapping[str, tuple[str, ...]] = {
+    "earnings_profitability": KEYWORDS,
+    "cash_conversion": (
+        "cash flow",
+        "operating cash flow",
+        "working capital",
+        "receivables",
+        "inventory",
+        "payables",
+        "capital expenditures",
+        "free cash flow",
+    ),
+    "growth": (
+        "net sales",
+        "organic sales",
+        "volume",
+        "pricing",
+        "foreign exchange",
+        "market share",
+        "acquisition",
+        "divestiture",
+    ),
+    "returns_efficiency": (
+        "assets",
+        "working capital",
+        "asset utilization",
+        "investment",
+        "capital expenditure",
+        "inventory",
+        "goodwill",
+        "acquisition",
+    ),
+    "leverage_liquidity": (
+        "debt",
+        "borrowings",
+        "liquidity",
+        "cash",
+        "credit facility",
+        "commercial paper",
+        "interest",
+        "maturity",
+    ),
+    "valuation": (
+        "earnings",
+        "eps",
+        "impairment",
+        "restructuring",
+        "one-time charges",
+        "growth",
+        "margin",
+        "guidance",
+    ),
+}
 DRIVER_KEYWORDS = (
     "impairment",
     "restructuring",
@@ -69,6 +123,7 @@ METRIC_TERMS: Mapping[str, tuple[str, ...]] = {
     "operating_margin": ("operating margin", "operating profit", "operating income"),
     "net_margin": ("net income", "net earnings", "earnings"),
 }
+CONTEXT_ONLY_GROUPS = frozenset({"valuation"})
 CONFIDENCE_LEVELS = frozenset({"high", "medium", "low"})
 RESEARCH_STATUSES = frozenset(
     {"supported_explanation", "no_supported_explanation", "llm_not_run"}
@@ -181,11 +236,14 @@ class ResearchArtifact:
     documents: tuple[OfficialDocument, ...]
     evidence: tuple[Evidence, ...]
     analysis: ResearchAnalysis
+    context_only: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "ticker": self.ticker,
             "research_group": self.research_group,
+            "context_only": self.context_only,
+            "research_status": self.analysis.research_status,
             "research_window": asdict(self.research_window),
             "findings": [finding.as_dict() for finding in self.findings],
             "documents": [document.as_dict() for document in self.documents],
@@ -202,6 +260,8 @@ class ResearchHttpClient:
         if not self._user_agent:
             raise ValueError("SEC_USER_AGENT is required for official document retrieval")
         self._timeout = timeout
+        self._json_cache: dict[str, Any] = {}
+        self._text_cache: dict[str, str] = {}
 
     def _request(self, url: str) -> bytes:
         request = Request(
@@ -215,11 +275,15 @@ class ResearchHttpClient:
             raise RuntimeError("Official document request failed") from error
 
     def get_json(self, url: str) -> Any:
-        return json.loads(self._request(url).decode("utf-8"))
+        if url not in self._json_cache:
+            self._json_cache[url] = json.loads(self._request(url).decode("utf-8"))
+        return self._json_cache[url]
 
     def get_text(self, url: str) -> str:
-        payload = self._request(url)
-        return payload.decode("utf-8", errors="replace")
+        if url not in self._text_cache:
+            payload = self._request(url)
+            self._text_cache[url] = payload.decode("utf-8", errors="replace")
+        return self._text_cache[url]
 
 
 class HttpTransport(Protocol):
@@ -406,7 +470,7 @@ class _BlockTextParser(HTMLParser):
 
 
 class RelevantTextRetriever:
-    """按 earnings/profitability keywords 与 sections 提取短 evidence。"""
+    """按 Research Group keywords 与 sections 提取短 evidence。"""
 
     def __init__(self, transport: HttpTransport | None = None) -> None:
         self._transport = transport or ResearchHttpClient()
@@ -416,19 +480,26 @@ class RelevantTextRetriever:
         documents: Sequence[OfficialDocument],
         *,
         supported_metrics: Sequence[str],
+        research_group: str = SUPPORTED_RESEARCH_GROUP,
     ) -> tuple[Evidence, ...]:
+        if research_group not in SUPPORTED_RESEARCH_GROUPS:
+            raise ValueError("Unsupported research group")
         allowed_metrics = tuple(
             metric
             for metric in supported_metrics
-            if metric in RESEARCH_GROUP_METRICS[SUPPORTED_RESEARCH_GROUP]
+            if metric in RESEARCH_GROUP_METRICS[research_group]
         )
         evidence: list[Evidence] = []
         seen_text: set[str] = set()
         for document in documents:
             html = self._transport.get_text(document.document_url)
             relevant_candidates = []
-            for score, section, text in self._candidate_blocks(html):
-                metrics = self._supported_metrics(text, allowed_metrics)
+            for score, section, text in self._candidate_blocks(
+                html, research_group=research_group
+            ):
+                metrics = self._supported_metrics(
+                    text, allowed_metrics, research_group=research_group
+                )
                 if metrics:
                     relevant_candidates.append((score, section, text, metrics))
             selected = sorted(
@@ -441,26 +512,32 @@ class RelevantTextRetriever:
                     continue
                 seen_text.add(dedupe_key)
                 digest = hashlib.sha256(
-                    f"{document.document_url}|{section}|{normalized_text}".encode("utf-8")
+                    f"{research_group}|{document.document_url}|{section}|{normalized_text}".encode(
+                        "utf-8"
+                    )
                 ).hexdigest()[:12]
                 evidence.append(
                     Evidence(
                         evidence_id=f"ev_{digest}",
-                        research_group=SUPPORTED_RESEARCH_GROUP,
+                        research_group=research_group,
                         source_type=document.source_type,
                         source_date=document.source_date,
                         document_title=document.document_title,
                         document_url=document.document_url,
                         section=section,
                         evidence_text=normalized_text,
-                        evidence_summary=self._summary(normalized_text),
+                        evidence_summary=self._summary(
+                            normalized_text, research_group=research_group
+                        ),
                         supported_metrics=metrics,
                     )
                 )
         return tuple(evidence[:MAX_PROMPT_EVIDENCE])
 
     @staticmethod
-    def _candidate_blocks(html: str) -> list[tuple[int, str, str]]:
+    def _candidate_blocks(
+        html: str, *, research_group: str = SUPPORTED_RESEARCH_GROUP
+    ) -> list[tuple[int, str, str]]:
         parser = _BlockTextParser()
         parser.feed(html)
         section = "Relevant results discussion"
@@ -483,20 +560,37 @@ class RelevantTextRetriever:
                 or (lowered.startswith("gross profit, gross profit margin,") and text.count(",") > 8)
             ):
                 continue
-            matches = sum(keyword in lowered for keyword in KEYWORDS)
+            keywords = GROUP_KEYWORDS[research_group]
+            matches = sum(keyword in lowered for keyword in keywords)
             if not matches:
                 continue
             if tag == "tr" and not re.search(r"[.!?]", text):
                 continue
             preferred = any(term in section.lower() for term in PREFERRED_SECTION_TERMS)
-            driver_matches = sum(keyword in lowered for keyword in DRIVER_KEYWORDS)
+            driver_matches = sum(
+                keyword in lowered
+                for keyword in (
+                    DRIVER_KEYWORDS
+                    if research_group == SUPPORTED_RESEARCH_GROUP
+                    else keywords
+                )
+            )
             score = matches * 5 + driver_matches * 20 + (5 if preferred else 0)
             candidates.append((score, section, text))
         return candidates
 
     @staticmethod
-    def _supported_metrics(text: str, allowed_metrics: Sequence[str]) -> tuple[str, ...]:
+    def _supported_metrics(
+        text: str,
+        allowed_metrics: Sequence[str],
+        *,
+        research_group: str = SUPPORTED_RESEARCH_GROUP,
+    ) -> tuple[str, ...]:
         lowered = text.lower()
+        if research_group != SUPPORTED_RESEARCH_GROUP:
+            if any(keyword in lowered for keyword in GROUP_KEYWORDS[research_group]):
+                return tuple(allowed_metrics)
+            return ()
         return tuple(
             metric
             for metric in allowed_metrics
@@ -504,11 +598,18 @@ class RelevantTextRetriever:
         )
 
     @staticmethod
-    def _summary(text: str) -> str:
+    def _summary(
+        text: str, *, research_group: str = SUPPORTED_RESEARCH_GROUP
+    ) -> str:
         sentences = re.split(r"(?<=[.!?])\s+", text)
+        summary_keywords = (
+            DRIVER_KEYWORDS
+            if research_group == SUPPORTED_RESEARCH_GROUP
+            else GROUP_KEYWORDS[research_group]
+        )
         for sentence in sentences:
             lowered = sentence.lower()
-            if any(keyword in lowered for keyword in DRIVER_KEYWORDS):
+            if any(keyword in lowered for keyword in summary_keywords):
                 return sentence[:420]
         return sentences[0][:280]
 
@@ -681,6 +782,78 @@ def select_earnings_profitability_findings(
     return selected
 
 
+def route_findings(
+    findings: Sequence[FindingCandidate],
+) -> dict[str, tuple[FindingCandidate, ...]]:
+    """只返回有 Finding Candidates 的 V1 Research Groups。"""
+    routed: dict[str, tuple[FindingCandidate, ...]] = {}
+    for research_group in SUPPORTED_RESEARCH_GROUPS:
+        allowed = set(RESEARCH_GROUP_METRICS[research_group])
+        selected = tuple(finding for finding in findings if finding.metric in allowed)
+        if selected:
+            routed[research_group] = selected
+    return routed
+
+
+def latest_reporting_quarter(findings: Sequence[FindingCandidate]) -> str:
+    """排除 valuation market date，只选择 calendar quarter-end finding period。"""
+    quarter_ends: list[str] = []
+    expected_days = {3: 31, 6: 30, 9: 30, 12: 31}
+    for finding in findings:
+        if not finding.period:
+            continue
+        period = date.fromisoformat(finding.period)
+        if expected_days.get(period.month) == period.day:
+            quarter_ends.append(finding.period)
+    if not quarter_ends:
+        raise ValueError("Research findings require a latest TTM quarter-end period")
+    return max(quarter_ends)
+
+
+def _llm_not_run_analysis(
+    research_group: str,
+    findings: Sequence[FindingCandidate],
+    evidence: Sequence[Evidence],
+) -> ResearchAnalysis:
+    metrics = ", ".join(finding.metric for finding in findings)
+    limitations = ["LLM execution is disabled for this evidence-pipeline stage."]
+    if not evidence:
+        limitations.append("No relevant official-document evidence chunks were retrieved.")
+    if research_group == "valuation":
+        limitations.append(
+            "Valuation evidence is context only and does not explain or judge the multiple."
+        )
+    return ResearchAnalysis(
+        research_group=research_group,
+        finding_summary=f"Detected {research_group} findings: {metrics}.",
+        drivers=(),
+        limitations=tuple(limitations),
+        research_status="llm_not_run",
+    )
+
+
+def build_research_artifact(
+    *,
+    ticker: str,
+    research_group: str,
+    window: ResearchWindow,
+    findings: Sequence[FindingCandidate],
+    documents: Sequence[OfficialDocument],
+    evidence: Sequence[Evidence],
+) -> ResearchArtifact:
+    """建立不含伪造 explanation 的 group evidence package。"""
+    return ResearchArtifact(
+        ticker=ticker.upper(),
+        research_group=research_group,
+        context_only=research_group in CONTEXT_ONLY_GROUPS,
+        research_window=window,
+        findings=tuple(findings),
+        documents=tuple(documents),
+        evidence=tuple(evidence),
+        analysis=_llm_not_run_analysis(research_group, findings, evidence),
+    )
+
+
 def write_research_json(artifact: ResearchArtifact, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as handle:
@@ -695,51 +868,110 @@ def run_research(
     as_of_date: str | None = None,
     transport: HttpTransport | None = None,
     llm_client: LLMClient | None = None,
+    research_group: str = SUPPORTED_RESEARCH_GROUP,
 ) -> ResearchArtifact:
-    selected = select_earnings_profitability_findings(findings)
-    periods = [finding.period for finding in selected if finding.period]
-    if not periods:
-        raise ValueError("Research findings require a latest TTM period")
-    window = build_research_window(ticker, max(periods), as_of_date=as_of_date)
-    documents = OfficialDocumentRetriever(transport).retrieve(ticker, window)
-    evidence = RelevantTextRetriever(transport).retrieve(
-        documents, supported_metrics=tuple(finding.metric for finding in selected)
+    routed = route_findings(findings)
+    if research_group not in routed:
+        raise ValueError(f"No {research_group} findings were provided")
+    selected = routed[research_group]
+    window = build_research_window(
+        ticker, latest_reporting_quarter(findings), as_of_date=as_of_date
     )
-    analysis = EvidenceAnalysisEngine().analyze(selected, evidence, llm_client)
-    return ResearchArtifact(
-        ticker=ticker.upper(),
-        research_group=SUPPORTED_RESEARCH_GROUP,
-        research_window=window,
+    resolved_transport = transport or ResearchHttpClient()
+    documents = OfficialDocumentRetriever(resolved_transport).retrieve(ticker, window)
+    evidence = RelevantTextRetriever(resolved_transport).retrieve(
+        documents,
+        supported_metrics=tuple(finding.metric for finding in selected),
+        research_group=research_group,
+    )
+    if llm_client is not None and research_group == SUPPORTED_RESEARCH_GROUP:
+        analysis = EvidenceAnalysisEngine().analyze(selected, evidence, llm_client)
+        return ResearchArtifact(
+            ticker=ticker.upper(),
+            research_group=research_group,
+            context_only=False,
+            research_window=window,
+            findings=selected,
+            documents=documents,
+            evidence=evidence,
+            analysis=analysis,
+        )
+    return build_research_artifact(
+        ticker=ticker,
+        research_group=research_group,
+        window=window,
         findings=selected,
         documents=documents,
         evidence=evidence,
-        analysis=analysis,
     )
 
 
+def run_all_research_groups(
+    *,
+    ticker: str,
+    findings: Sequence[FindingCandidate],
+    as_of_date: str | None = None,
+    transport: HttpTransport | None = None,
+) -> tuple[ResearchArtifact, ...]:
+    """共享 official documents，为全部非空 V1 groups 生成 evidence packages。"""
+    routed = route_findings(findings)
+    if not routed:
+        return ()
+    window = build_research_window(
+        ticker, latest_reporting_quarter(findings), as_of_date=as_of_date
+    )
+    resolved_transport = transport or ResearchHttpClient()
+    documents = OfficialDocumentRetriever(resolved_transport).retrieve(ticker, window)
+    retriever = RelevantTextRetriever(resolved_transport)
+    artifacts: list[ResearchArtifact] = []
+    for research_group in SUPPORTED_RESEARCH_GROUPS:
+        selected = routed.get(research_group)
+        if not selected:
+            continue
+        evidence = retriever.retrieve(
+            documents,
+            supported_metrics=tuple(finding.metric for finding in selected),
+            research_group=research_group,
+        )
+        artifacts.append(
+            build_research_artifact(
+                ticker=ticker,
+                research_group=research_group,
+                window=window,
+                findings=selected,
+                documents=documents,
+                evidence=evidence,
+            )
+        )
+    return tuple(artifacts)
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run CL earnings profitability research")
+    parser = argparse.ArgumentParser(description="Generate CL V1 research evidence packages")
     parser.add_argument("--ticker", default="CL")
     parser.add_argument("--findings", type=Path, required=True)
     parser.add_argument("--as-of-date")
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
     return parser
 
 
 def main() -> None:
     args = _parser().parse_args()
-    config = LLMConfig.from_env()
-    llm_client = OpenAICompatibleResearchClient(config) if config else None
-    artifact = run_research(
+    artifacts = run_all_research_groups(
         ticker=args.ticker,
         findings=read_findings_csv(args.findings),
         as_of_date=args.as_of_date,
-        llm_client=llm_client,
     )
-    write_research_json(artifact, args.output)
-    print(f"documents={len(artifact.documents)}")
-    print(f"evidence_chunks={len(artifact.evidence)}")
-    print(f"research_status={artifact.analysis.research_status}")
+    for artifact in artifacts:
+        filename = (
+            f"{artifact.ticker}_{artifact.research_group.upper()}_RESEARCH.json"
+        )
+        write_research_json(artifact, args.output_dir / filename)
+        print(
+            f"{artifact.research_group}:documents={len(artifact.documents)}:"
+            f"evidence_chunks={len(artifact.evidence)}:"
+            f"research_status={artifact.analysis.research_status}"
+        )
 
 
 if __name__ == "__main__":
