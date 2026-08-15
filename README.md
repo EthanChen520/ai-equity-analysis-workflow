@@ -13,7 +13,7 @@ An AI-assisted equity research workflow that combines Python automation, evidenc
 
 它展示的是如何用 Python 减少机械计算、同行比较、异常筛选、官方披露搜索与证据整理工作，并让 Human 保留 assumptions、accounting exceptions、valuation 与 final conclusions 的控制权。它不是 production financial-data platform、automatic stock recommendation system、analyst replacement 或 fully autonomous investment agent。
 
-<!-- Dashboard screenshot placeholder: docs/assets/dashboard_overview.png -->
+<img src="docs/assets/dashboard_overview1.png" alt="CL dashboard executive snapshot" width="900">
 
 ## Why I Built This
 
@@ -167,6 +167,8 @@ Human Review 不只是免责声明，而是 workflow 中的正式 escalation lay
 
 Streamlit Dashboard 是 read-only presentation layer，不重新计算 production analysis，也不调用 unrestricted LLM。
 
+<img src="docs/assets/dashboard_overview2.png" alt="CL research evidence and DCF dashboard" width="900">
+
 1. Executive Snapshot
 2. Historical Performance
 3. Peer Comparison
@@ -176,11 +178,6 @@ Streamlit Dashboard 是 read-only presentation layer，不重新计算 productio
 7. Human Review
 
 它从 generated artifacts 加载数据；artifact 缺失或损坏时显示明确错误，不 silent failure 或推断缺失值。
-
-<!-- Optional screenshots when available:
-docs/assets/research_evidence.png
-docs/assets/dcf_view.png
--->
 
 ## Validation
 
