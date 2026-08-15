@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine 与轻量 Research Group preparation 已完成。系统可以批量处理 ticker，生成 annual、latest four standalone quarters TTM、current valuation snapshot，比较最终确认的 CL / PG / CHD / KVUE quantitative Core Peer Group，从 CL 的同比 TTM 与 peer median deviation 中筛选仅描述 WHAT 的 Finding Candidates，并按固定经济主题归组。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；未调用 LLM，DCF、Dashboard 与实际 AI Research 尚未开始。
+V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation 与 CL `earnings_profitability` AI Research Layer 最小闭环已完成。Research Layer 可以从五季度动态窗口发现官方 documents、提取短 evidence chunks，并通过 evidence-id validation 约束可配置 LLM output。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；当前环境没有 LLM credential，因此 live evidence analysis 未运行，DCF 与 Dashboard 尚未开始。
 
 ## 当前正式架构
 
@@ -45,7 +45,7 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - 增加 CHD-specific quarterly `short_term_debt = 0` assumption，record 使用 `status = assumed_zero`；不影响其他 ticker、field、annual period 或尚未报告季度。
 - CHD live SimFin payload 已验证 assumption 生效，恢复 ROIC、Net Debt / EBITDA、EV / EBITDA 与 EV / Sales。2026-08-14 sample coverage 更新为 19/19。
 - CLX live SimFin payload 不仅缺少 FY2025 Q4 standalone PL / CF，也缺少 FY2025 annual PL / CF，因此不满足 FY→Q4 derivation 前提；未恢复 TTM metrics，coverage 仍为 1/19，仅 Latest FY Interest Coverage available（period 2024-06-30）。
-- 当前 test suite 包含 49 个离线 tests 和 7 个 opt-in provider live tests。
+- 当前 test suite 包含 57 个离线 tests 和 7 个 opt-in provider live tests。
 - 完成 KVUE / KMB final peer evaluation。KVUE 在 Alpha Vantage quota 暂不可用时仍有 15/19：latest TTM 2026-06-30、actual market date 2026-08-13；缺少的 `fcf_growth`、`fcf_margin`、`fcf_yield` 与 Latest FY Interest Coverage 均依赖当前不可调用的 approved fallback。
 - KMB 为 0/19：actual market date 2026-08-13，但 latest TTM unavailable。SimFin PL 缺少 FY2025 Q4 / annual 与 2026 Q2，季度序列不连续；未增加特殊修复。
 - 最终 quantitative Core Peers 为 PG / CHD / KVUE；Reference Peers 为 CLX / KMB。KVUE 的 Oral Care、consumer health 与 skin/personal care overlap 高于 KMB；KMB 同时处于 IFP transaction 与 pending KVUE acquisition 的 portfolio transition。
@@ -58,6 +58,14 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - 修正 combined finding schema：通用 `reference_value` / difference 字段在 combined finding 中留空，同时完整保留 historical 与 peer 两套 reference、absolute difference、relative difference 及 `peer_count`；single-signal finding 只填适用的一套字段。
 - 实现 deterministic Research Group preparation：固定映射为 `earnings_profitability`、`cash_conversion`、`growth`、`returns_efficiency`、`leverage_liquidity` 与 `valuation`，空 group 不输出，并保留每个 finding 到唯一 primary group 的映射。
 - `outputs/CL_RESEARCH_GROUPS_SAMPLE.csv` 包含 6 个 pending groups、覆盖全部 11 个 CL findings；group 与 included metrics 均按 severity、combined signal 和 threshold magnitude 确定性排序。本阶段没有生成 WHY 或 causal conclusion。
+- 实现仅限 CL `earnings_profitability` 的 AI Research Layer V1：research window 由 latest TTM period 动态生成最近五个 reporting quarters，不硬编码具体季度日期。
+- Official Document Retriever 只读取 SEC submissions、10-Q / 10-K、results-related 8-K 与其官方 EX-99 earnings release；拒绝非 SEC host、非批准 form 和无关 8-K，不将 filings 用作 structured financial-data fallback。
+- Live SEC retrieval 要求通过环境变量设置 `SEC_USER_AGENT`；User-Agent 不写入 artifact。
+- Relevant Text Retriever 仅按 earnings/profitability keywords、preferred sections 与 supported metric co-occurrence 提取短 chunks；每 document 最多 3 条、每条最多 900 characters、LLM context 最多 30 条，并过滤明显 disclosure/table boilerplate。
+- Evidence schema 保留 deterministic `evidence_id`、research group、source metadata、section、必要短原文、deterministic summary 与 supported metrics。
+- LLM provider、model、base URL 与 credential 仅通过 `AI_RESEARCH_LLM_*` 环境变量配置。每个 driver 必须引用已知 evidence IDs，confidence 仅允许 high / medium / low；unsupported driver、无引用 driver 与无效 confidence 均被拒绝。
+- `outputs/CL_EARNINGS_PROFITABILITY_RESEARCH.json` 使用 2025-06-30 至 2026-06-30 五个 reporting quarters，发现 15 份 official documents：5 earnings releases、4 10-Q、1 10-K、5 results 8-K；生成 30 条 evidence chunks。
+- 当前未配置 live LLM credential，artifact 明确记录 `research_status = llm_not_run`、drivers 为空；没有伪造 live explanation。无 relevant evidence 时 deterministic 返回 `no_supported_explanation`。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -65,15 +73,15 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 
 ## 当前边界
 
-- Production layer 当前包含 data retrieval、normalization、derived fundamentals、19 core metrics、TTM construction、current valuation、Core Peer Comparison、deterministic Finding Candidates、Research Group preparation 与 CSV output。
+- Production layer 当前包含 structured data、metrics、peer comparison、Finding Candidates 和 Research Group preparation；独立 Research/Evidence layer 当前仅支持 CL `earnings_profitability`，不反向修改 structured data。
 - Quantitative peer scope 仅限 CL / PG / CHD / KVUE；CLX / KMB 是 Reference Peers，本阶段不进入计算。
-- Finding Candidate / Research Group stages 只组织 WHAT，不解释 WHY；不调用 LLM，不开发 DCF、Dashboard 或实际 AI Research。
+- 其他五个 Research Groups、peer document research、DCF 与 Dashboard 不实现。Research Layer 不使用新闻、blogs、sell-side 或 unrestricted web search。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。
 
 ## 下一步
 
-Research Group preparation 停在 deterministic pending groups 与人工审核 sample；等待明确任务后才开始 AI Research。
+CL `earnings_profitability` Research Layer 停在 official evidence artifact；等待可用 credential 或明确下一任务，不扩展到其他 Research Groups。
 
 ## 待后续确认
 
