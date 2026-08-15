@@ -63,7 +63,7 @@ flowchart LR
 
 ## Demo Results — Colgate-Palmolive
 
-首个 V1 demo company 为 Colgate-Palmolive (`CL`)。Latest TTM period 为 **2026-06-30**。
+首个 V1 demo company 为 Colgate-Palmolive (`CL`)。Metric Engine 覆盖 **19 core metrics**，Latest TTM period 为 **2026-06-30**；下表只展示招聘方可快速浏览的代表性结果。
 
 | Metric | Latest result |
 |---|---:|
