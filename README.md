@@ -30,7 +30,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion 与 Financial Metric Engine 已完成：支持 annual FY2021–FY2025 metrics、latest TTM、current valuation snapshot，以及明确的 unavailable / warning / N/M handling。Peers、DCF、Dashboard 和 AI Research 尚未开发。
+V1 workflow 已形成可演示闭环：structured data ingestion、Financial Metric Engine、Core Peer Comparison、deterministic Finding Candidates、official Research Evidence packages、5-year FCFF DCF V1.1，以及只读 Company Analysis Dashboard。Dashboard 不重新计算业务逻辑，不调用 LLM，也不生成投资建议。
 
 CLI 示例（API keys 从环境变量读取）：
 
@@ -44,6 +44,21 @@ Metric Engine：
 ```powershell
 python -m ai_equity_analysis.metric_engine CL --start-year 2021 --end-year 2025 --output .\outputs\CL_METRIC_SAMPLE.csv
 ```
+
+## Company Analysis Dashboard
+
+Dashboard 从 `outputs/` 读取已经生成的 sample artifacts，展示：
+
+`Data → Metrics → Peer Comparison → Findings → AI Research Evidence → DCF → Human Review`
+
+本地安装并运行：
+
+```powershell
+python -m pip install -r .\requirements.txt
+python -m streamlit run .\app.py
+```
+
+若 artifact 缺失或无法解析，页面会明确显示 loading issue，不会猜测或静默补值。Research section 中的示例结论明确标记为 `AI VALIDATION RESULT / HUMAN-REVIEWED`；底层 evidence packages 仍保留 `research_status = llm_not_run`。
 
 相关文档：
 

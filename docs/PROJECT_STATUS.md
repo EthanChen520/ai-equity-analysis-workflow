@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation、CL 全部六个 V1 Research Groups 的 official Evidence Pipeline 与 deterministic 5-year FCFF DCF Engine V1.1 已完成。DCF 采用明确输入 assumptions、WACC 与 Gordon Growth，不调用 LLM。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；Dashboard 尚未开始。
+V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation、CL 全部六个 V1 Research Groups 的 official Evidence Pipeline、deterministic 5-year FCFF DCF Engine V1.1 与 Company Analysis Dashboard 已完成。Dashboard 形成 `Data → Metrics → Peer Comparison → Findings → AI Research Evidence → DCF → Human Review` 的求职展示闭环，不调用 LLM 或重新计算 production logic。
 
 ## 当前正式架构
 
@@ -81,6 +81,12 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - `outputs/CL_DCF_SAMPLE.json` 与 `outputs/CL_DCF_SAMPLE.md` 明确标记为 `SAMPLE_USER_SUPPLIED_NOT_AI_RECOMMENDATION`。历史 anchor 为 FY2025：Revenue $20.382bn、EBIT $4.349bn、D&A $630m、CapEx $564m、Operating NWC -$1.315bn、cash $1.288bn、debt $7.988bn；shares 797.173m（2026-06-30），price $91.95（2026-08-14）。
 - CL short-window diagnostic beta 仍为 -0.1283（288 daily returns）；五年 valuation beta 为 0.2940（260 weekly returns，2021-08-27 至 2026-08-14），sample WACC 从 3.5108% 升至 5.4149%。其他 sample forecast assumptions 未为贴近市价而调整；Bear/Base/Bull implied values 更新为 $81.85 / $114.22 / $169.47，Terminal Value concentration 分别为 79.80% / 83.66% / 87.65%。
 - DCF 当前包含 16 个 deterministic tests；suite 合计 78 个离线 tests 与 7 个 opt-in provider live tests。
+- 实现 Streamlit V1 Company Analysis Dashboard：单页 section navigation 包含 Executive Snapshot、Historical Performance、Peer Comparison、Finding Cards、AI Research Evidence、DCF 与 Human Review。界面使用克制的研究 dashboard 视觉层级、KPI cards、两张历史趋势图、单 metric peer chart 与紧凑 tables。
+- Dashboard 使用独立 `dashboard.py` artifact adapter，只读取 `outputs/CL_FINANCIAL_DATA_SAMPLE.csv`、Metric、Peer、Finding、三组 Research Evidence packages 与 DCF JSON；不导入或调用 ingestion、Metric、Research 或 DCF calculation engine。缺失/损坏 artifact 会显示明确 issue，不 silent failure 或补值。
+- AI Research section 仅展示 blind-validation 后的 `earnings_profitability`、`growth` 与 `cash_conversion`。前两组明确标记 `AI VALIDATION RESULT / HUMAN-REVIEWED` 并链接 official evidence；cash conversion 固定显示 `Insufficient direct evidence — Human Review required`。底层 package status 仍为 `llm_not_run`。
+- DCF section 明确显示 `SAMPLE / USER-SUPPLIED ASSUMPTIONS` 与 `NOT INVESTMENT RECOMMENDATION`，保留 WACC、valuation beta、Bear/Base/Bull、5×5 sensitivity 与全部主要 warnings。
+- Human Review 独立集中展示 peer evidence gap、cash evidence gap、beta/WACC、lease treatment、one-time normalization 与 final valuation judgment，明确 AI 不替代 analyst judgment。
+- Dashboard adapter 新增 6 个 deterministic tests；suite 当前合计 84 个离线 tests 与 7 个 opt-in provider live tests。Streamlit `AppTest` 实际执行确认 7 个 sections、20 个 KPIs、3 个 dataframes、1 个 peer selector，且无 runtime exception。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -88,15 +94,15 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 
 ## 当前边界
 
-- Production layer 当前包含 structured data、metrics、peer comparison、Finding Candidates、Research Group preparation 与 deterministic DCF；独立 Research/Evidence layer 当前支持 CL 全部六个 V1 groups，不反向修改 structured data 或 DCF assumptions。
+- Production layer 当前包含 structured data、metrics、peer comparison、Finding Candidates、Research Group preparation 与 deterministic DCF；独立 Research/Evidence layer当前支持 CL 全部六个 V1 groups。Dashboard 是只读 presentation layer，不反向修改任何 calculation artifact。
 - Quantitative peer scope 仅限 CL / PG / CHD / KVUE；CLX / KMB 是 Reference Peers，本阶段不进入计算。
-- Peer document research、live LLM 与 Dashboard 不实现。Research Layer 不使用新闻、blogs、sell-side 或 unrestricted web search。
+- Peer document research、live LLM、deployment、authentication 与数据库不实现。Research Layer 不使用新闻、blogs、sell-side 或 unrestricted web search。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。
 
 ## 下一步
 
-DCF 已停在 deterministic sample 与 validation layer；不进入 AI assumption generation、peer DCF 或 Dashboard。
+V1 Company Analysis Dashboard 已完成并停在本地 Streamlit demonstration；不进入 deployment、benchmark、AI assumption generation 或 peer research。
 
 ## 待后续确认
 
