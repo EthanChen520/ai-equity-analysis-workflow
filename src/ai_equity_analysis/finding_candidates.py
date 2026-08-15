@@ -127,8 +127,8 @@ class FindingCandidate:
     metric: str
     signal_type: str
     current_value: float
-    reference_value: float
-    absolute_difference: float
+    reference_value: float | None
+    absolute_difference: float | None
     relative_difference: float | None
     severity: str
     peer_count: int | None
@@ -335,17 +335,13 @@ class FindingCandidateEngine:
     @staticmethod
     def _combined(historical: Signal, peer: Signal) -> FindingCandidate:
         severity = "high" if "high" in {historical.severity, peer.severity} else "medium"
-        primary = max(
-            (historical, peer),
-            key=lambda signal: (signal.severity == "high", signal.threshold_multiple),
-        )
         return FindingCandidate(
             metric=historical.metric,
             signal_type="combined",
             current_value=historical.current_value,
-            reference_value=primary.reference_value,
-            absolute_difference=primary.absolute_difference,
-            relative_difference=primary.relative_difference,
+            reference_value=None,
+            absolute_difference=None,
+            relative_difference=None,
             severity=severity,
             peer_count=peer.peer_count,
             period=historical.period,

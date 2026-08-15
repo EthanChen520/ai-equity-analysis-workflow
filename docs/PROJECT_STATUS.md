@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine 与 deterministic Anomaly Detection / Finding Candidate Engine 已完成。系统可以批量处理 ticker，生成 annual、latest four standalone quarters TTM、current valuation snapshot，比较最终确认的 CL / PG / CHD / KVUE quantitative Core Peer Group，并从 CL 的同比 TTM 与 peer median deviation 中筛选仅描述 WHAT 的 Finding Candidates。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；DCF、Dashboard 与 AI Research 尚未开始。
+V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine 与轻量 Research Group preparation 已完成。系统可以批量处理 ticker，生成 annual、latest four standalone quarters TTM、current valuation snapshot，比较最终确认的 CL / PG / CHD / KVUE quantitative Core Peer Group，从 CL 的同比 TTM 与 peer median deviation 中筛选仅描述 WHAT 的 Finding Candidates，并按固定经济主题归组。Reference peers 仅记录为 CLX / KMB，不进入 quantitative comparison；未调用 LLM，DCF、Dashboard 与实际 AI Research 尚未开始。
 
 ## 当前正式架构
 
@@ -45,7 +45,7 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - 增加 CHD-specific quarterly `short_term_debt = 0` assumption，record 使用 `status = assumed_zero`；不影响其他 ticker、field、annual period 或尚未报告季度。
 - CHD live SimFin payload 已验证 assumption 生效，恢复 ROIC、Net Debt / EBITDA、EV / EBITDA 与 EV / Sales。2026-08-14 sample coverage 更新为 19/19。
 - CLX live SimFin payload 不仅缺少 FY2025 Q4 standalone PL / CF，也缺少 FY2025 annual PL / CF，因此不满足 FY→Q4 derivation 前提；未恢复 TTM metrics，coverage 仍为 1/19，仅 Latest FY Interest Coverage available（period 2024-06-30）。
-- 当前 test suite 包含 44 个离线 tests 和 7 个 opt-in provider live tests。
+- 当前 test suite 包含 49 个离线 tests 和 7 个 opt-in provider live tests。
 - 完成 KVUE / KMB final peer evaluation。KVUE 在 Alpha Vantage quota 暂不可用时仍有 15/19：latest TTM 2026-06-30、actual market date 2026-08-13；缺少的 `fcf_growth`、`fcf_margin`、`fcf_yield` 与 Latest FY Interest Coverage 均依赖当前不可调用的 approved fallback。
 - KMB 为 0/19：actual market date 2026-08-13，但 latest TTM unavailable。SimFin PL 缺少 FY2025 Q4 / annual 与 2026 Q2，季度序列不连续；未增加特殊修复。
 - 最终 quantitative Core Peers 为 PG / CHD / KVUE；Reference Peers 为 CLX / KMB。KVUE 的 Oral Care、consumer health 与 skin/personal care overlap 高于 KMB；KMB 同时处于 IFP transaction 与 pending KVUE acquisition 的 portfolio transition。
@@ -55,6 +55,9 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - 同一 metric 同时触发 historical 与 peer signal 时只输出一条优先级更高的 `combined` finding；结果不包含 good / bad、bullish / bearish、估值判断或原因解释。
 - 本地人工审核文件 `outputs/CL_FINDING_CANDIDATES_SAMPLE.csv` 包含 11 个 candidates：4 combined、1 historical-only、6 peer-only；7 high、4 medium。样本按 combined、severity、threshold magnitude 排序。
 - 2026-08-14 sample 生成时 Alpha Vantage free quota rate-limit 仍存在，因此 historical FCF Growth / FCF Margin signal 保持 unavailable；peer comparison 中已有的 approved-provider FCF observations 仍可参与 current peer signal，未补数或引入其他 provider。
+- 修正 combined finding schema：通用 `reference_value` / difference 字段在 combined finding 中留空，同时完整保留 historical 与 peer 两套 reference、absolute difference、relative difference 及 `peer_count`；single-signal finding 只填适用的一套字段。
+- 实现 deterministic Research Group preparation：固定映射为 `earnings_profitability`、`cash_conversion`、`growth`、`returns_efficiency`、`leverage_liquidity` 与 `valuation`，空 group 不输出，并保留每个 finding 到唯一 primary group 的映射。
+- `outputs/CL_RESEARCH_GROUPS_SAMPLE.csv` 包含 6 个 pending groups、覆盖全部 11 个 CL findings；group 与 included metrics 均按 severity、combined signal 和 threshold magnitude 确定性排序。本阶段没有生成 WHY 或 causal conclusion。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -62,15 +65,15 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 
 ## 当前边界
 
-- Production layer 当前包含 data retrieval、normalization、derived fundamentals、19 core metrics、TTM construction、current valuation、Core Peer Comparison、deterministic Finding Candidates 与 CSV output。
+- Production layer 当前包含 data retrieval、normalization、derived fundamentals、19 core metrics、TTM construction、current valuation、Core Peer Comparison、deterministic Finding Candidates、Research Group preparation 与 CSV output。
 - Quantitative peer scope 仅限 CL / PG / CHD / KVUE；CLX / KMB 是 Reference Peers，本阶段不进入计算。
-- Finding Candidate Engine 只筛选 WHAT，不解释 WHY；不开发 DCF、Dashboard 或 AI Research。
+- Finding Candidate / Research Group stages 只组织 WHAT，不解释 WHY；不调用 LLM，不开发 DCF、Dashboard 或实际 AI Research。
 - 不自动回 SEC 重建 accounting data。
 - 不引入新的 data provider。
 
 ## 下一步
 
-Finding Candidate Engine 停在 deterministic candidates 与人工审核 sample；等待明确任务后才进入下一阶段，不进入 AI Research。
+Research Group preparation 停在 deterministic pending groups 与人工审核 sample；等待明确任务后才开始 AI Research。
 
 ## 待后续确认
 
