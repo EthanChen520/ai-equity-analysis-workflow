@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation、CL 全部六个 V1 Research Groups 的 official Evidence Pipeline、deterministic 5-year FCFF DCF Engine V1.1 与 Company Analysis Dashboard 已完成。Dashboard 形成 `Data → Metrics → Peer Comparison → Findings → AI Research Evidence → DCF → Human Review` 的求职展示闭环，不调用 LLM 或重新计算 production logic。
+V1 production financial-data ingestion layer、Financial Metric Engine、Core Peer Comparison Engine、deterministic Finding Candidate Engine、Research Group preparation、CL 全部六个 V1 Research Groups 的 official Evidence Pipeline、deterministic 5-year FCFF DCF Engine V1.1、Company Analysis Dashboard 与求职展示型 README / GitHub packaging 已完成。Dashboard 形成 `Data → Metrics → Peer Comparison → Findings → AI Research Evidence → DCF → Human Review` 的求职展示闭环，不调用 LLM 或重新计算 production logic。
 
 ## 当前正式架构
 
@@ -87,6 +87,8 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 - DCF section 明确显示 `SAMPLE / USER-SUPPLIED ASSUMPTIONS` 与 `NOT INVESTMENT RECOMMENDATION`，保留 WACC、valuation beta、Bear/Base/Bull、5×5 sensitivity 与全部主要 warnings。
 - Human Review 独立集中展示 peer evidence gap、cash evidence gap、beta/WACC、lease treatment、one-time normalization 与 final valuation judgment，明确 AI 不替代 analyst judgment。
 - Dashboard adapter 新增 6 个 deterministic tests；suite 当前合计 84 个离线 tests 与 7 个 opt-in provider live tests。Streamlit `AppTest` 实际执行确认 7 个 sections、20 个 KPIs、3 个 dataframes、1 个 peer selector，且无 runtime exception。
+- 完成求职展示型 README：首屏定位、manual-work baseline、Mermaid workflow、CL demo results、两个 supported Research cases 与一个 insufficient-evidence case、DCF V1.1、Human-in-the-Loop、Dashboard、validation、scope、Tech Stack、local run 和精简 repository structure 均已固化。未编造 efficiency percentage、live LLM result 或 screenshot。
+- 完成 GitHub hygiene 检查：tracked/current 与 Git history 未发现高风险 credential pattern；未发现 tracked local absolute/user-machine paths、`.env`、private key、notebook checkpoint 或 raw/generated outputs。`outputs/` 仅跟踪 `.gitkeep`；`.gitignore` 补充 virtualenv、Streamlit secrets、notebook checkpoint 与 OS metadata。
 - 将旧 SEC fundamentals availability / reconciliation 文档移入 `docs/archive/sec_data_prototype/`。
 - 删除仅服务于 deprecated SEC Company Facts、XBRL normalization、reconciliation 和 canonical pipeline 的正式代码与测试。
 - 保留 `docs/cases/FINANCIAL_DATA_CASES.md`，用于展示已发现的财务数据工程案例，而非当前生产 pipeline specification。
@@ -102,7 +104,7 @@ V1 production financial-data ingestion layer、Financial Metric Engine、Core Pe
 
 ## 下一步
 
-V1 Company Analysis Dashboard 已完成并停在本地 Streamlit demonstration；不进入 deployment、benchmark、AI assumption generation 或 peer research。
+README / GitHub packaging 与 V1 Company Analysis Dashboard 已完成；不进入 deployment、benchmark、AI assumption generation 或 peer research。
 
 ## 待后续确认
 

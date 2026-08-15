@@ -11,4 +11,13 @@ outputs/*
 !outputs/.gitkeep
 
 .env
+.env.*
+!.env.example
 *.log
+
+.venv/
+venv/
+.ipynb_checkpoints/
+.streamlit/secrets.toml
+.DS_Store
+Thumbs.db
